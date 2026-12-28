@@ -124,7 +124,7 @@ const V = {
   },
   scale(r) {
     const s = C.SCALES.find(x => x.id === r.id), v = r.val;
-    return `${bar(s.name)}<div class="panda big poses">${(s.id === 'mood' ? C.STEPS : [50]).map(x => `<img src="img/mood-${x}.webp" alt="" width="800" height="800" data-p="${x}" class="${x === (s.id === 'mood' ? v ?? 50 : 50) ? 'on' : ''}">`).join('')}</div>
+    return `${bar(s.name)}<div class="panda big poses">${[...new Set(C.STEPS.map(x => C.pose(s.id, x)))].map(p => `<img src="img/${p}.webp" alt="" width="800" height="800" data-p="${p}" class="${p === C.pose(s.id, v) ? 'on' : ''}">`).join('')}</div>
     <div class="big-word" id="word">${v == null ? '<span class="soft">Проведи по шкале</span>' : C.word(s, v)}</div><div class="big-num" id="num">${v == null ? '—' : v + '%'}</div>
     <div class="ruler" role="slider" tabindex="0" aria-label="${s.name}" aria-valuemin="0" aria-valuemax="100" ${v == null ? 'aria-valuetext="Не отмечено"' : `aria-valuenow="${v}" aria-valuetext="${C.word(s, v)}"`}>
     ${Array.from({ length: 41 }, (_, i) => `<i class="${i % 10 ? '' : 'm'}" style="left:${i * 2.5}%"></i>`).join('')}<b class="thumb"></b>${C.STEPS.map(x => `<span class="${x === v ? 'on' : ''}" data-p="${x}" style="left:${x}%">${x}</span>`).join('')}</div>
@@ -479,7 +479,7 @@ function setScale(v) {
   r.val = v; const w = $('#word'); w.textContent = C.word(s, v); play(w, 'in-word');
   el.setAttribute('aria-valuenow', v); el.setAttribute('aria-valuetext', C.word(s, v));
   el.querySelectorAll('span').forEach(x => x.classList.toggle('on', +x.dataset.p === v));
-  if (s.id === 'mood') document.querySelectorAll('.poses img').forEach(x => x.classList.toggle('on', +x.dataset.p === v));
+  document.querySelectorAll('.poses img').forEach(x => x.classList.toggle('on', x.dataset.p === C.pose(s.id, v)));
   $('[data-a=scaleOk]').disabled = false;
 }
 function rulerAt(ev, first) {
@@ -507,7 +507,7 @@ let rw = innerWidth; addEventListener('resize', () => { if (innerWidth !== rw) {
 (async () => {
   try { await reload(); S.day = today(); applyTheme(); render(); S.persisted = await navigator.storage?.persisted?.().catch(() => null); }
   catch (e) { console.error(e); $('#app').innerHTML = '<p class="boot">Не открылась база на телефоне. Закрой приложение и открой снова. Если открыто в приватном окне, открой в обычном.</p>'; return; }
-  for (const v of C.STEPS) new Image().src = `img/mood-${v}.webp`;
+  for (const id in C.ART) for (const v of C.ART[id]) new Image().src = `img/${id}-${v}.webp`;
   if (!framed && 'serviceWorker' in navigator) {
     let asked = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => asked && location.reload());

@@ -1,8 +1,9 @@
 // При каждом обновлении файлов меняй номер, иначе телефон оставит старую версию.
-const CACHE = 'panda-tracker-0.4.0';
+const CACHE = 'panda-tracker-0.4.1';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/app.js', 'js/core.js', 'js/db.js', 'js/report.js', 'lib/jspdf.umd.min.js',
   'fonts/nunito.woff2', 'fonts/nunito-400.ttf', 'fonts/nunito-700.ttf', 'img/icon-180.png', 'img/icon-192.png', 'img/icon-512.png',
-  'img/mood-0.webp', 'img/mood-25.webp', 'img/mood-50.webp', 'img/mood-75.webp', 'img/mood-100.webp'];
+  'img/mood-0.webp', 'img/mood-25.webp', 'img/mood-50.webp', 'img/mood-75.webp', 'img/mood-100.webp',
+  'img/anxiety-25.webp', 'img/anxiety-50.webp', 'img/anxiety-75.webp', 'img/anxiety-100.webp'];
 addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('panda-tracker-') && k !== CACHE).map(k => caches.delete(k)))).then(() => clients.claim())));
 addEventListener('message', e => { if (e.data === 'update') skipWaiting(); });

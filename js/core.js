@@ -1,5 +1,5 @@
 // Чистая логика без экрана и базы: шкалы, даты, расписание, копии.
-export const VERSION = '0.4.0';
+export const VERSION = '0.4.1';
 export const SCHEMA = 2; // 2: дозы, побочные эффекты
 export const STEPS = [0, 25, 50, 75, 100];
 export const DAY_START_HOUR = 4; // отметка в 02:00 относится к прошедшему дню
@@ -23,6 +23,9 @@ export const MODES = { daily: 'Ежедневно без времени', schedu
 
 export const EFFECTS = ['Сонливость', 'Тошнота', 'Головная боль', 'Головокружение', 'Тремор', 'Сухость во рту', 'Беспокойство', 'Изменился аппетит'];
 export const STRENGTH = ['', 'Слабо', 'Заметно', 'Сильно'];
+// Нарисованные позы. Чего здесь нет, показывает спокойная панда. Новую шкалу добавить сюда и в FILES в sw.js.
+export const ART = { mood: [0, 25, 50, 75, 100], anxiety: [25, 50, 75, 100] };
+export const pose = (id, v) => (ART[id]?.includes(v) ? `${id}-${v}` : 'mood-50');
 export const word = (scale, v) => scale.words[Math.round(v / 25)] ?? '';
 const p2 = n => String(n).padStart(2, '0');
 
