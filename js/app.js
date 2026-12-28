@@ -100,7 +100,7 @@ const calGrid = (ym, sel, has) => {
   return `<div class="cal">${C.WDS.map(w => `<span>${w}</span>`).join('')}${'<i></i>'.repeat(C.weekday(first))}${Array.from({ length: C.diffDays(first, C.addMonths(ym, 1) + '-01') }, (_, i) => calDay(C.addDays(first, i), sel, has, t)).join('')}</div>`;
 };
 const calDay = (d, sel, has, t) => `<button data-a="pick" data-day="${d}" class="${d === sel ? 'sel ' : ''}${d === t ? 'today ' : ''}${has.has(d) ? 'dot' : ''}" aria-label="${C.dayName(d)}${has.has(d) ? ', есть отметки' : ''}"><em>${+d.slice(8)}</em></button>`;
-// Карточка, которую можно смахнуть влево: под ней кнопка удаления.
+// Карточка, которую можно смахнуть влево: справа за краем кнопка удаления той же высоты.
 const swipe = (act, attrs, card) => `<div class="swipe"><button class="del" data-a="${act}" ${attrs} aria-hidden="true" tabindex="-1">Удалить</button><div class="front">${card}</div></div>`;
 const swipeHint = () => (S.meta.swiped ? '' : '<p class="soft center">Смахни карточку влево, чтобы удалить</p>');
 const V = {
@@ -365,30 +365,30 @@ async function importFile(file) {
 const sw = (act, name, on) => `<button class="switch" role="switch" aria-checked="${!!on}" data-a="${act}"><span>${name}</span><i></i></button>`;
 const restoreMed = async m => { await save('meds', { ...m, updated: Date.now() }); render(); };
 const swiped = () => { if (!S.meta.swiped) setMeta('swiped', true).catch(() => {}); };
-const closeSwipes = keep => document.querySelectorAll('.swipe.open').forEach(e => { if (e !== keep) { e.classList.remove('open'); e.lastElementChild.style.transform = ''; } });
+const closeSwipes = keep => document.querySelectorAll('.swipe.open').forEach(e => { if (e !== keep) { e.classList.remove('open'); e.style.removeProperty('--x'); } });
 // Карточка уезжает влево и освобождает место, и только потом запись убирается из списка.
 async function leave(id, slot) {
   const els = [...document.querySelectorAll('.swipe')].filter(e => { const b = e.firstElementChild.dataset; return b.id === id && (slot == null || b.slot === slot); });
   if (!els.length || calm.matches) return;
-  for (const e of els) { e.style.height = e.offsetHeight + 'px'; e.classList.add('gone'); void e.offsetHeight; e.style.height = '0px'; e.style.marginTop = '0px'; e.lastElementChild.style.transform = 'translateX(-105%)'; }
+  for (const e of els) { e.style.height = e.offsetHeight + 'px'; e.classList.add('gone'); void e.offsetHeight; e.style.height = '0px'; e.style.marginTop = '0px'; e.style.setProperty('--x', -e.offsetWidth - 8 + 'px'); }
   await new Promise(r => setTimeout(r, 270));
 }
 const OPEN = 104;
 let sp = null, noClick = false;
 document.addEventListener('pointerdown', ev => {
   noClick = false; const el = ev.target.closest('.swipe'); closeSwipes(el);
-  sp = el && ev.isPrimary && !ev.target.closest('.del') ? { el, f: el.lastElementChild, x: ev.clientX, y: ev.clientY, base: el.classList.contains('open') ? -OPEN : 0, on: false, dx: 0 } : null;
+  sp = el && ev.isPrimary && !ev.target.closest('.del') ? { el, x: ev.clientX, y: ev.clientY, base: el.classList.contains('open') ? -OPEN : 0, on: false, dx: 0 } : null;
 });
 document.addEventListener('pointermove', ev => {
   if (!sp || !ev.isPrimary) return; const dx = ev.clientX - sp.x, dy = ev.clientY - sp.y;
   if (!sp.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sp = null; return; } if (Math.abs(dx) < 9) return; sp.on = true; sp.x += Math.sign(dx) * 9; sp.el.classList.add('drag'); try { sp.el.setPointerCapture(ev.pointerId); } catch { /* палец уже отпущен */ } }
-  sp.dx = Math.min(0, sp.base + ev.clientX - sp.x); sp.f.style.transform = `translateX(${sp.dx}px)`; sp.el.classList.toggle('full', sp.dx < -sp.el.offsetWidth * .55);
+  sp.dx = Math.min(0, sp.base + ev.clientX - sp.x); sp.el.style.setProperty('--x', sp.dx + 'px'); sp.el.classList.toggle('full', sp.dx < -sp.el.offsetWidth * .55);
 });
 for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => {
-  if (!sp) return; const { el, f, on, dx } = sp; sp = null; if (!on) return;
+  if (!sp) return; const { el, on, dx } = sp; sp = null; if (!on) return;
   noClick = true; setTimeout(() => (noClick = false), 60); el.classList.remove('drag');
   const full = t === 'pointerup' && el.classList.contains('full'), open = full || (t === 'pointerup' && dx < -OPEN / 2); el.classList.remove('full');
-  el.classList.toggle('open', open); f.style.transform = full ? 'translateX(-105%)' : open ? `translateX(${-OPEN}px)` : '';
+  el.classList.toggle('open', open); if (open) el.style.setProperty('--x', (full ? -el.offsetWidth - 8 : -OPEN) + 'px'); else el.style.removeProperty('--x');
   if (full) setTimeout(() => el.firstElementChild.click(), 80);
 });
 // Жест не должен заодно открывать карточку, а нажатие на сдвинутую карточку просто возвращает её на место.
