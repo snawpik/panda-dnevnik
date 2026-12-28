@@ -156,7 +156,7 @@ const V = {
     const text = (l, h = '') => `<label class="f"><span>${l}</span><textarea data-f="text" placeholder="${h}">${esc(f.text)}</textarea></label>`;
     return `${bar(f.id ? C.TYPES[t] : 'Новая запись')}
     ${f.id ? '' : `<label class="f"><span>Тип записи</span><select data-f="type">${Object.entries(C.TYPES).map(([k, n]) => `<option value="${k}" ${k === t ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`}
-    ${t === 'sleep' ? `${F('date', 'date', 'Дата пробуждения')}<div class="two">${F('bed', 'time', 'Засыпание')}${F('time', 'time', 'Пробуждение')}</div>
+    ${t === 'sleep' ? `${F('date', 'date', 'Дата записи')}<div class="two">${F('bed', 'time', 'Засыпание')}${F('time', 'time', 'Пробуждение')}</div>
       <fieldset><legend>Длительность <small>(считается сама, можно исправить)</small></legend><div class="two"><input type="text" inputmode="numeric" data-f="h" value="${esc(f.h)}" placeholder="часы" aria-label="Часы"><input type="text" inputmode="numeric" data-f="m" value="${esc(f.m)}" placeholder="минуты" aria-label="Минуты"></div></fieldset>
       ${C.SLEEP_SCALES.map(s => mini(s, f[s.id], 'sleep')).join('')}${text('Заметка <small>(необязательно)</small>')}`
       : t === 'dose' && f.noTime ? F('date', 'date', 'Дата') : `<div class="two">${F('date', 'date', 'Дата')}${F('time', 'time', 'Время')}</div>`}
@@ -267,7 +267,7 @@ function openForm(o) {
 }
 function readForm() {
   const f = S.form, old = f.id && S.entries.find(e => e.id === f.id), E = m => { throw { user: m }; }, text = f.text.trim(), free = f.type === 'dose' && f.noTime;
-  if (!f.date || (!f.time && !free)) E(f.type === 'sleep' ? 'Укажи дату и время пробуждения' : 'Укажи дату и время');
+  if (!f.date || (!f.time && !free)) E(f.type === 'sleep' ? 'Укажи дату записи и время пробуждения' : 'Укажи дату и время');
   const at = `${f.date}T${free ? '12:00' : f.time}`; if (free ? f.date > now().slice(0, 10) : at > now()) E('Это время ещё не наступило');
   const x = {}; if (text) x.text = text;
   if (f.type === 'state') { if (!Object.keys(f.values).length) E('Отметь хотя бы один показатель'); x.values = { ...f.values }; }

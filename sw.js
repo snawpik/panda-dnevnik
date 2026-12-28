@@ -1,5 +1,5 @@
 // При каждом обновлении файлов меняй номер, иначе телефон оставит старую версию.
-const CACHE = 'panda-tracker-0.4.2';
+const CACHE = 'panda-tracker-0.4.3';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/app.js', 'js/core.js', 'js/db.js', 'js/report.js', 'lib/jspdf.umd.min.js',
   'fonts/nunito.woff2', 'fonts/nunito-400.ttf', 'fonts/nunito-700.ttf', 'img/icon-180.png', 'img/icon-192.png', 'img/icon-512.png',
   'img/mood-0.webp', 'img/mood-25.webp', 'img/mood-50.webp', 'img/mood-75.webp', 'img/mood-100.webp',
