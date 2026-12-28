@@ -1,5 +1,5 @@
 // Чистая логика без экрана и базы: шкалы, даты, расписание, копии.
-export const VERSION = '0.2.1';
+export const VERSION = '0.3.0';
 export const SCHEMA = 1;
 export const STEPS = [0, 25, 50, 75, 100];
 export const DAY_START_HOUR = 4; // отметка в 02:00 относится к прошедшему дню
@@ -35,6 +35,8 @@ export const entryDay = e => (e.type === 'sleep' ? e.at.slice(0, 10) : dayOf(e.a
 export const minutes = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
 export const sleepMinutes = (bed, wake) => (bed && wake ? (minutes(wake) - minutes(bed) + 1440) % 1440 : null);
 export const sortKey = t => (minutes(t) + 1440 - DAY_START_HOUR * 60) % 1440;
+export const timeOf = e => (e.noTime ? '' : e.at.slice(11)); // приём можно отметить без времени, тогда в at стоит полдень
+export const byDay = (a, b) => (!!b.noTime - !!a.noTime) || byTime(a, b); // внутри дня записи без времени идут первыми
 export const byTime = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.created - b.created);
 
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
@@ -62,7 +64,7 @@ export function slotsFor(meds, day) {
       if (on) for (const t of m.times) out.push({ med: m, slot: t, order: sortKey(t) });
     }
   }
-  return out.sort((a, b) => a.order - b.order || a.med.created - b.med.created);
+  return out.filter(x => !x.med.skip?.includes(`${day}|${x.slot}`)).sort((a, b) => a.order - b.order || a.med.created - b.med.created);
 }
 export const freqText = m => (m.mode !== 'schedule' ? MODES[m.mode] : (m.freq.kind === 'daily' ? 'Каждый день' : m.freq.kind === 'weekly' ? m.freq.days.map(d => WDS[d]).join(', ') : `Раз в ${plural(m.freq.every, 'день', 'дня', 'дней')}`) + ' · ' + m.times.join(', '));
 
@@ -83,7 +85,7 @@ export function sleepByDay(entries, from, to) {
 export function describe(e) {
   if (e.type === 'state') return SCALES.filter(s => e.values[s.id] != null).map(s => `${s.name}: ${e.values[s.id]}% (${word(s, e.values[s.id]).toLowerCase()})`).join('; ');
   if (e.type === 'sleep') return [e.minutes != null && duration(e.minutes), e.bed && `${e.bed}–${e.at.slice(11)}`, ...SLEEP_SCALES.map(s => e[s.id] != null && `${s.name.toLowerCase()}: ${word(s, e[s.id]).toLowerCase()}`), e.text].filter(Boolean).join('; ');
-  if (e.type === 'dose') return [e.medName, doseKind(e), e.text].filter(Boolean).join(' · ');
+  if (e.type === 'dose') return [e.medName, doseKind(e), e.noTime && 'без времени', e.text].filter(Boolean).join(' · ');
   if (e.type === 'expense') return [e.text, e.sum != null && `${money(e.sum)} ₽`].filter(Boolean).join(' · ');
   return e.text;
 }
@@ -117,6 +119,7 @@ function cleanEntry(e) {
     if (!str(e.medName)) throw 0;
     r.medName = e.medName; r.medId = isId(e.medId) ? e.medId : null;
     r.slot = e.slot === 'day' || e.slot === 'prn' || isTime(e.slot) ? e.slot : null;
+    if (e.noTime === true) r.noTime = true;
     r.slotDay = isDay(str(e.slotDay)) ? e.slotDay : dayOf(e.at);
   } else if (e.type === 'expense') { if (e.sum != null) { if (!Number.isFinite(e.sum) || e.sum < 0) throw 0; r.sum = e.sum; } }
   else if (!r.text) throw 0;
@@ -125,6 +128,7 @@ function cleanEntry(e) {
 function cleanMed(m) {
   if (!m || !isId(m.id) || !str(m.name) || !Object.hasOwn(MODES, m.mode)) throw 0;
   const r = { id: m.id, name: m.name, mode: m.mode, created: num(m.created, 0), updated: num(m.updated, 0), archived: !!m.archived };
+  if (Array.isArray(m.skip)) r.skip = m.skip.filter(s => typeof s === 'string' && /^\d{4}-\d\d-\d\d\|(day|prn|\d\d:\d\d)$/.test(s)); // скрыто на отдельные дни
   if (m.mode === 'schedule') {
     const f = m.freq || {};
     if (!Array.isArray(m.times) || !m.times.length || !m.times.every(isTime)) throw 0;
@@ -149,6 +153,6 @@ export function readBackup(text) {
 export function toCSV(entries) {
   const cell = v => { v = v == null ? '' : String(v); if (/^[=+\-@\t]/.test(v)) v = "'" + v; return /[";\n\r]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v; };
   const head = ['Дата', 'Время', 'Тип', ...SCALES.map(s => s.name), 'Сон, минут', 'Заснул(а)', ...SLEEP_SCALES.map(s => s.name), 'Препарат', 'Вид приёма', 'Сумма, ₽', 'Текст'];
-  const rows = [...entries].sort(byTime).map(e => [e.at.slice(0, 10), e.at.slice(11), TYPES[e.type], ...SCALES.map(s => e.values?.[s.id]), e.minutes, e.bed, ...SLEEP_SCALES.map(s => e[s.id]), e.medName, e.type === 'dose' ? doseKind(e) : '', e.sum, e.text]);
+  const rows = [...entries].sort(byTime).map(e => [e.at.slice(0, 10), timeOf(e), TYPES[e.type], ...SCALES.map(s => e.values?.[s.id]), e.minutes, e.bed, ...SLEEP_SCALES.map(s => e[s.id]), e.medName, e.type === 'dose' ? doseKind(e) : '', e.sum, e.text]);
   return '\ufeff' + [head, ...rows].map(r => r.map(cell).join(';')).join('\r\n');
 }

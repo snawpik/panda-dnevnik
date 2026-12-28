@@ -1,6 +1,6 @@
 @font-face{font-family:Nunito;src:url(../fonts/nunito.woff2) format("woff2");font-weight:200 1000;font-display:swap}
-:root{color-scheme:light;--bg:#ebe2f6;--card:#f6f0fc;--card2:#efe6f9;--ink:#3b0a55;--soft:#6a4a80;--main:#7a28b8;--fill:#d6aef3;--on:#3b0a55;--line:#d0bbe6;--check:#b57be0;--shade:#3b0a5522;--floor:#cfb4ea}
-:root[data-theme=dark]{color-scheme:dark;--bg:#241d2e;--card:#332b3f;--card2:#3d344b;--ink:#e6d4fa;--soft:#b8a3cd;--main:#caa0f2;--fill:#b98fe3;--on:#2f0f4a;--line:#54476a;--check:#b98fe3;--shade:#0a051099;--floor:#43365a}
+:root{color-scheme:light;--bg:#ebe2f6;--card:#f6f0fc;--card2:#efe6f9;--ink:#3b0a55;--soft:#6a4a80;--main:#7a28b8;--fill:#d6aef3;--on:#3b0a55;--line:#d0bbe6;--check:#b57be0;--shade:#3b0a5522;--floor:#cfb4ea;--del:#b23f69;--delon:#fff4f8}
+:root[data-theme=dark]{color-scheme:dark;--bg:#241d2e;--card:#332b3f;--card2:#3d344b;--ink:#e6d4fa;--soft:#b8a3cd;--main:#caa0f2;--fill:#b98fe3;--on:#2f0f4a;--line:#54476a;--check:#b98fe3;--shade:#0a051099;--floor:#43365a;--del:#d97f9f;--delon:#33101f}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg);-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.35 Nunito,system-ui,sans-serif;overflow-x:clip}
@@ -9,6 +9,7 @@ button{background:none;border:0;padding:0;text-align:inherit;cursor:pointer;touc
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:2px solid var(--main);outline-offset:2px}
 svg.i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#stage{overflow-x:clip}
 #app{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 104px)}
 #app>*+*{margin-top:12px}
 .boot{text-align:center;padding-top:40vh;color:var(--soft)}
@@ -129,6 +130,21 @@ select{background-image:linear-gradient(45deg,transparent 50%,var(--main) 50%),l
 .check input{width:24px;height:24px;accent-color:var(--main);flex:none}
 @media(max-width:350px){.grid{grid-template-columns:1fr}.panda{width:96px}}
 
+/* Свайп, переключатель, сворачивание календаря */
+.swipe{position:relative;overflow:hidden;border-radius:20px;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.swipe .front{position:relative;transition:transform .28s cubic-bezier(.2,.8,.25,1)}
+.swipe.drag .front{transition:none}
+.swipe .del{position:absolute;inset:0;border-radius:20px;background:var(--del);color:var(--delon);font-weight:800;font-size:17px;text-align:right;padding-right:20px;visibility:hidden}
+.swipe.drag .del,.swipe.open .del,.swipe.gone .del,.swipe.full .del{visibility:visible}
+.swipe.gone{opacity:0;transition:height .26s cubic-bezier(.3,.7,.3,1),margin .26s,opacity .24s}
+.swipe .card:active{transform:none}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;font-weight:650}
+.switch i{flex:none;width:52px;height:32px;border-radius:16px;background:var(--line);position:relative;transition:background-color .22s}
+.switch i::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:var(--card);transition:transform .26s cubic-bezier(.3,1.3,.5,1)}
+.switch[aria-checked=true] i{background:var(--check)}
+.switch[aria-checked=true] i::after{transform:translateX(20px)}
+.fold{display:grid;place-items:center;width:100%;min-height:44px;color:var(--main);margin-bottom:-10px}
+
 /* Движение */
 body,.card,.tile,.note,#tabs,.chip,.btn{transition:background-color .25s,border-color .25s,color .25s,transform .18s cubic-bezier(.3,.7,.3,1)}
 .steps button,.icon,.acts button,#tabs button,.tick i{transition:background-color .22s,color .22s,transform .18s cubic-bezier(.3,.7,.3,1)}
@@ -141,7 +157,7 @@ body,.card,.tile,.note,#tabs,.chip,.btn{transition:background-color .25s,border-
 .in-next{animation:next .3s cubic-bezier(.2,.75,.25,1)}
 .in-prev{animation:prev .3s cubic-bezier(.2,.75,.25,1)}
 .in-fade{animation:fade .24s ease-out}
-.in-rise{animation:rise .42s cubic-bezier(.2,.8,.25,1)}
+.in-rise{animation:rise .6s cubic-bezier(.2,.8,.25,1)}
 .in-rise .panda{animation:hop .75s .08s cubic-bezier(.3,.7,.3,1)}
 .in-rise .list>*{animation:rise .4s cubic-bezier(.2,.8,.25,1) backwards}
 .in-rise .list>:nth-child(1){animation-delay:.1s}.in-rise .list>:nth-child(2){animation-delay:.14s}.in-rise .list>:nth-child(3){animation-delay:.18s}.in-rise .list>:nth-child(4){animation-delay:.22s}.in-rise .list>:nth-child(5){animation-delay:.26s}.in-rise .list>:nth-child(n+6){animation-delay:.3s}
@@ -156,7 +172,8 @@ body,.card,.tile,.note,#tabs,.chip,.btn{transition:background-color .25s,border-
 #sheet>div{animation:up .34s cubic-bezier(.2,.85,.25,1)}
 #sheet.out{pointer-events:none;opacity:0;transition:opacity .2s}
 #sheet.out>div{transform:translateY(40%);transition:transform .2s ease-in}
-#toast div{animation:rise .3s cubic-bezier(.2,.8,.25,1)}
+#toast div{animation:toast .5s cubic-bezier(.2,.85,.25,1) backwards;will-change:transform,opacity}
+#toast div.out{opacity:0;transform:translateY(14px) scale(.97);transition:opacity .26s ease-in,transform .26s ease-in}
 .chart .l{stroke-dasharray:1;animation:line .7s ease-out}
 .chart .p{animation:dim .25s ease-out backwards}
 .chart .b{transform-box:fill-box;transform-origin:50% 100%;animation:grow .4s cubic-bezier(.2,.8,.25,1) backwards}
@@ -165,6 +182,7 @@ body,.card,.tile,.note,#tabs,.chip,.btn{transition:background-color .25s,border-
 @keyframes prev{from{opacity:0;transform:translateX(-26px)}}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}}
 @keyframes rise{from{opacity:0;transform:translateY(18px)}}
+@keyframes toast{from{opacity:0;transform:translateY(34px) scale(.94)}}
 @keyframes word{from{opacity:0;transform:translateY(8px)}}
 @keyframes pop{from{transform:scale(.93)}}
 @keyframes fill{from{transform:scale(.6);background:transparent}}

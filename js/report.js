@@ -1,5 +1,5 @@
 // PDF для врача. Библиотека и шрифт лежат рядом с приложением и работают без сети.
-import { SCALES, SLEEP_SCALES, TYPES, addDays, byTime, dayFull, dayName, dayShort, describe, diffDays, entryDay, plural, series, sleepByDay, stamp } from './core.js';
+import { SCALES, SLEEP_SCALES, TYPES, addDays, byDay, byTime, dayFull, dayName, dayShort, describe, diffDays, entryDay, plural, series, sleepByDay, stamp, timeOf } from './core.js';
 
 const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Не загрузился модуль PDF')); document.head.append(s); });
 const font = async url => { const b = new Uint8Array(await (await fetch(url)).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
@@ -52,9 +52,9 @@ export async function makePDF(all, from, to, opt) {
   const by = new Map(); for (const e of list) { const d = entryDay(e); by.has(d) ? by.get(d).push(e) : by.set(d, [e]); }
   for (const [d, es] of [...by].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     need(16); y += 2; para(`${dayName(d)} ${d.slice(0, 4)}`, 11, true); doc.setDrawColor(LINE); doc.setLineWidth(.2); doc.line(L, y - 2.6, R, y - 2.6); y += 1.6;
-    for (const e of es) {
+    for (const e of es.sort(byDay)) {
       set(9, false); const ls = doc.splitTextToSize(describe(e) || '—', W - 50); need(Math.min(ls.length, 3) * 4.3);
-      set(9, true); doc.text(e.at.slice(11), L, y); set(9, false, SOFT); doc.text(TYPES[e.type], L + 13, y);
+      set(9, true); doc.text(timeOf(e) || '—', L, y); set(9, false, SOFT); doc.text(TYPES[e.type], L + 13, y);
       for (const l of ls) { need(4.3); set(9, false); doc.text(l, L + 50, y); y += 4.3; }
       y += .8;
     }
