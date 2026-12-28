@@ -25,6 +25,8 @@ const today = () => C.dayOf(C.stamp());
 const now = () => C.stamp();
 const route = () => S.stack.at(-1);
 const onDay = d => S.entries.filter(e => C.entryDay(e) === d).sort(C.byTime);
+// Последнее сохранённое значение каждого показателя за день: { mood: { v, t } }
+const latest = d => { const o = {}; for (const e of onDay(d)) if (e.type === 'state') for (const k in e.values) o[k] = { v: e.values[k], t: e.at.slice(11) }; return o; };
 const panda = (v, big) => `<div class="panda${big ? ' big' : ''}"><img src="img/mood-${v ?? 50}.webp" alt="" width="800" height="800"></div>`;
 const bar = (t, right = '') => `<div class="bar"><button class="icon" data-a="back" aria-label="Назад">${I('left')}</button><h1>${t}</h1>${right || '<span></span>'}</div>`;
 
@@ -93,15 +95,15 @@ const sleepCard = d => {
 };
 const V = {
   today() {
-    const d = today(), n = onDay(d).filter(e => e.type === 'state'), has = Object.keys(S.draft).length, lb = S.meta.lastBackup;
+    const d = today(), n = onDay(d).filter(e => e.type === 'state'), has = Object.keys(S.draft).length, last = latest(d), lb = S.meta.lastBackup;
     const stale = S.entries.length >= 10 && (!lb || Date.now() - lb > 7 * 864e5);
-    return `<header class="hero"><div><h1>${I('cal')}Сегодня</h1><p>Как ты сейчас?</p></div>${panda(S.draft.mood)}</header>
+    return `<header class="hero"><div><h1>${I('cal')}Сегодня</h1><p>Как ты сейчас?</p></div>${panda(S.draft.mood ?? last.mood?.v)}</header>
     ${framed ? '<p class="note">Это пробный просмотр. Настоящие записи сюда не вноси: копия и PDF здесь не сохраняются.</p>' : !standalone && /iPhone|iPad/.test(navigator.userAgent) ? '<p class="note"><b>Сначала установи на телефон:</b> «Поделиться» → «На экран „Домой“». Записи, сделанные в Safari, туда не перейдут.</p>' : ''}
     ${sleepCard(d)}
-    <div class="grid">${C.SCALES.map(s => { const v = S.draft[s.id]; return `<button class="tile${v == null ? ' empty' : ''}" data-a="scale" data-id="${s.id}">${I(s.id)}<span class="name">${s.name.replace('Раздражительность', 'Раздражи&shy;тельность').replace('Импульсивность', 'Импульсив&shy;ность').replace('Общительность', 'Общитель&shy;ность')}</span><span class="val">${v == null ? '—' : v + '%'}</span><small>${v == null ? 'Не отмечено' : C.word(s, v)}</small></button>`; }).join('')}</div>
-    <p class="soft center">Можно заполнить не всё</p>
+    ${n.length ? `<button class="card row" data-a="day" data-day="${d}">${I('check')}<b class="grow">Отметок сегодня: ${n.length}</b><span class="soft">в ${n.at(-1).at.slice(11)}</span>${I('right')}</button>` : ''}
+    <div class="grid">${C.SCALES.map(s => { const isNew = S.draft[s.id] != null, v = S.draft[s.id] ?? last[s.id]?.v; return `<button class="tile${v == null ? ' empty' : isNew ? ' new' : ''}" data-a="scale" data-id="${s.id}">${I(s.id)}<span class="name">${s.name.replace('Раздражительность', 'Раздражи&shy;тельность').replace('Импульсивность', 'Импульсив&shy;ность').replace('Общительность', 'Общитель&shy;ность')}</span><span class="val">${v == null ? '—' : v + '%'}${v == null || isNew ? '' : `<time>${last[s.id].t}</time>`}</span><small>${v == null ? 'Не отмечено' : C.word(s, v)}</small></button>`; }).join('')}</div>
+    <p class="soft center">${has ? 'Сохранится: ' + C.SCALES.filter(s => S.draft[s.id] != null).map(s => s.name.toLowerCase()).join(', ') : n.length ? 'Что-то изменилось? Нажми на показатель' : 'Можно заполнить не всё'}</p>
     <button class="btn" data-a="saveState" ${has ? '' : 'disabled'}>Сохранить отметку</button>
-    ${n.length ? `<button class="btn ghost" data-a="day" data-day="${d}">Отметок сегодня: ${n.length}, последняя в ${n.at(-1).at.slice(11)}</button>` : ''}
     ${stale ? `<button class="card row" data-a="settings"><span class="grow"><b>Пора сделать копию</b><br><span class="soft">${lb ? 'Последняя: ' + C.dayFull(C.stamp(new Date(lb)).slice(0, 10)) : 'Копии ещё нет, записи только на этом телефоне'}</span></span>${I('right')}</button>` : ''}`;
   },
   scale(r) {
@@ -115,7 +117,7 @@ const V = {
   saved(r) {
     const e = S.entries.find(x => x.id === r.id); if (!e) return V.today();
     return `<div class="saved">${panda(e.values.mood)}</div><div class="center"><h1 style="font-size:29px">Отметка сохранена</h1><p class="soft">${C.dayName(C.entryDay(e), false)}, ${e.at.slice(11)}</p></div>
-    ${sleepCard(C.entryDay(e))}<div class="card list">${stateList(e.values)}</div><button class="btn" data-a="editEntry" data-id="${e.id}">Изменить</button><button class="btn ghost" data-a="tab" data-v="today">Готово</button>`;
+    ${sleepCard(C.entryDay(e))}<div class="card list">${stateList(e.values)}</div><button class="btn" data-a="tab" data-v="today">Готово</button><button class="btn ghost" data-a="editEntry" data-id="${e.id}">Изменить</button>`;
   },
   diary(r) {
     const ym = r.ym || r.day.slice(0, 7), first = ym + '-01', pad = C.weekday(first), len = C.diffDays(first, C.addMonths(ym, 1) + '-01'), t = today();
@@ -274,7 +276,7 @@ const applyTheme = () => { const t = S.meta.theme || 'auto', dark = t === 'dark'
 // ---- Действия ----
 const A = {
   tab: d => tab(d.v), back, close: closeSheet, settings: () => go('settings'), day: d => go('day', { day: d.day }), doses: d => go('doses', { day: d.day }),
-  scale: d => go('scale', { id: d.id, val: S.draft[d.id] }),
+  scale: d => go('scale', { id: d.id, val: S.draft[d.id] ?? latest(today())[d.id]?.v }),
   async scaleOk() { const r = route(); S.draft[r.id] = r.val; await saveDraft(); hit = { a: 'scale', id: r.id }; back(); },
   async scaleSkip() { delete S.draft[route().id]; await saveDraft(); back(); },
   async saveState() { const e = entry('state', now(), { values: { ...S.draft } }); await save('entries', e); S.draft = {}; await saveDraft(); go('saved', { id: e.id }); },
