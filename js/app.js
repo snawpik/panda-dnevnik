@@ -12,6 +12,7 @@ const P = {
   moon: '<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
   down: '<path d="M5 9l7 7 7-7"/>', up: '<path d="M5 15l7-7 7 7"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', edit: '<path d="M4 20l1-4L16.500 4.500a2 2 0 0 1 3 3L8 19z"/>', undo: '<path d="M8 5L4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11H9"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  lock: '<rect x="5" y="10.500" width="14" height="10" rx="3"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>',
   gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/>',
   mood: '<circle cx="12" cy="12" r="9"/><path d="M8.500 14c1.500 2.500 5.500 2.500 7 0M9 9.500v.1M15 9.500v.1"/>', energy: '<path d="M13 2.500L5 13.500h6l-1 8 8-11h-6z"/>', anxiety: '<path d="M7 18.500a4.500 4.500 0 0 1-.5-9 6 6 0 0 1 11.400 1.500A3.800 3.800 0 0 1 17.500 18.500z"/>',
   irritability: '<circle cx="12" cy="12" r="9"/><path d="M8.500 16.500c1.500-2.200 5.500-2.200 7 0M7.500 8.500l3 1.500M16.500 8.500l-3 1.500"/>', thoughts: '<path d="M3 8h10M3 12h15M3 16h8M16 8h2M14 16h5"/>', interest: '<path d="M12 3l2.700 5.800 6.300.8-4.600 4.400 1.200 6.300L12 17.200 6.400 20.300 7.600 14 3 9.600l6.300-.8z"/>',
@@ -110,7 +111,19 @@ const calDay = (d, sel, has, t) => `<button data-a="pick" data-day="${d}" class=
 const swipe = (act, attrs, card) => `<div class="swipe"><button class="del" data-a="${act}" ${attrs} aria-hidden="true" tabindex="-1">Удалить</button><div class="front">${card}</div></div>`;
 const swipeHint = () => (S.meta.swiped ? '' : '<p class="soft center">Смахни карточку влево, чтобы удалить</p>');
 const V = {
+  welcome() {
+    const row = (i, t, d) => `<div class="row" style="align-items:flex-start"><span style="color:var(--main)">${I(i)}</span><span class="grow"><b>${t}</b><br><span class="soft">${d}</span></span></div>`, web = !framed && !standalone && /iPhone|iPad/.test(navigator.userAgent);
+    return `<div class="saved">${panda(75)}</div><div class="center"><h1 style="font-size:29px">Это твой дневник</h1><p class="soft">Настроение, сон, лекарства и то, что происходит вокруг</p></div>
+    ${web ? '<p class="note"><b>Сначала поставь его на экран «Домой»:</b> «Поделиться» → «На экран „Домой“», и открывай уже с иконки. То, что запишешь здесь, в Safari, туда не перейдёт.</p>' : ''}
+    <div class="card list">${row('lock', 'Записи только у тебя', 'Они лежат на этом телефоне и никуда не отправляются. Их не видит никто, даже автор приложения.')}
+    ${row('undo', 'Копию храни отдельно', 'Если удалить иконку или потерять телефон, записи пропадут. Раз в неделю сохраняй копию в «Файлы»: «История» → значок справа вверху.')}
+    ${row('mood', 'Заполняй как получится', 'Одного показателя хватит. Пропуски это нормально, дневник за них не ругает.')}
+    ${row('book', 'Это записи, а не диагноз', 'Приложение ничего не решает и не советует. Показать врачу можно в PDF.')}</div>
+    <p class="soft center">Кроме тебя, дневник никто не читает. Если тебе сейчас опасно, позвони 112.</p>
+    <button class="btn" data-a="start">${S.meta.welcomed || S.entries.length ? 'Понятно' : 'Начать'}</button>${S.entries.length ? '' : '<button class="btn ghost" data-a="settings">У меня есть копия</button>'}`;
+  },
   today() {
+    if (!S.meta.welcomed && !S.entries.length && !S.meds.length) return V.welcome();
     const d = today(), n = onDay(d).filter(e => e.type === 'state'), has = Object.keys(S.draft).length, last = latest(d), lb = S.meta.lastBackup;
     const stale = S.entries.length >= 10 && (!lb || Date.now() - lb > 7 * 864e5);
     return `<header class="hero"><div><h1>${I('cal')}Сегодня</h1><p>Как ты сейчас?</p></div>${panda(S.draft.mood ?? last.mood?.v)}</header>
@@ -125,7 +138,7 @@ const V = {
   },
   scale(r) {
     const s = C.SCALES.find(x => x.id === r.id), v = r.val;
-    return `${bar(s.name)}<div class="panda big poses">${[...new Set(C.STEPS.map(x => C.pose(s.id, x)))].map(p => `<div class="pose${p === C.pose(s.id, v) ? ' on' : ''}" data-p="${p}">${cloudImgs(p)}<img src="img/${p}.webp" alt="" width="800" height="800"></div>`).join('')}</div>
+    return `${bar(s.name)}<div class="panda big poses">${[...new Set(C.STEPS.map(x => C.pose(s.id, x)))].map(p => `<div class="pose${p === C.pose(s.id, v) ? ' on' : ''}" data-p="${p}">${cloudImgs(p)}${p === 'interest-0' ? yarn(p) : ''}<img src="img/${p}.webp" alt="" width="800" height="800">${p === 'interest-25' ? yarn(p) : ''}</div>`).join('')}</div>
     <div class="big-word" id="word">${v == null ? '<span class="soft">Проведи по шкале</span>' : C.word(s, v)}</div><div class="big-num" id="num">${v == null ? '—' : v + '%'}</div>
     <div class="ruler" role="slider" tabindex="0" aria-label="${s.name}" aria-valuemin="0" aria-valuemax="100" ${v == null ? 'aria-valuetext="Не отмечено"' : `aria-valuenow="${v}" aria-valuetext="${C.word(s, v)}"`}>
     ${Array.from({ length: 41 }, (_, i) => `<i class="${i % 10 ? '' : 'm'}" style="left:${i * 2.5}%"></i>`).join('')}<b class="thumb"></b>${C.STEPS.map(x => `<span class="${x === v ? 'on' : ''}" data-p="${x}" style="left:${x}%">${x}</span>`).join('')}</div>
@@ -179,14 +192,14 @@ const V = {
       return swipe('askDelMed', `data-id="${med.id}" data-slot="${slot}"`, `<div class="card dose"><button data-a="editMed" data-id="${med.id}" aria-label="Изменить: ${esc(med.name)}"><b>${esc(C.medTitle({ medName: med.name, dose: C.doseAt(med, r.day) }))}</b><br><span class="soft">${slot === 'day' ? C.MODES.daily : slot === 'prn' ? C.MODES.prn : 'По расписанию · ' + slot}${on ? ` · ${slot === 'prn' && ds.length > 1 ? C.plural(ds.length, 'раз', 'раза', 'раз') + (C.timeOf(ds.at(-1)) ? ', последний' : '') : 'отмечено'}${C.timeOf(ds.at(-1)) ? ' в ' + C.timeOf(ds.at(-1)) : ''}` : ''}</span></button>
       <button class="tick" data-a="tick" data-id="${med.id}" data-slot="${slot}" aria-pressed="${on}" ${r.day > t ? 'disabled' : ''} aria-label="${esc(med.name)}: ${on ? 'принято, исправить' : 'отметить приём'}"><i>${I('check')}</i></button></div>`); }).join('') || `<p class="soft center" style="padding:16px 0">${S.meds.some(m => !m.archived) ? 'На этот день по расписанию ничего нет' : 'Добавь лекарство, и оно появится здесь'}</p>`}
     ${hidden ? `<button class="btn ghost" data-a="unskip">Скрыто на этот день: ${hidden}. Вернуть</button>` : ''}${list.length ? swipeHint() : ''}
-    <button class="btn" data-a="took" data-day="${r.day}" ${r.day > t ? 'disabled' : ''}>${I('plus')}Принял препарат</button><button class="btn quiet" data-a="addEffect" data-day="${r.day}" ${r.day > t ? 'disabled' : ''}>Отметить побочный эффект</button><button class="btn ghost" data-a="newMed">Добавить лекарство</button>
+    <button class="btn" data-a="took" data-day="${r.day}" ${r.day > t ? 'disabled' : ''}>${I('plus')}Отметить приём</button><button class="btn quiet" data-a="addEffect" data-day="${r.day}" ${r.day > t ? 'disabled' : ''}>Отметить побочный эффект</button><button class="btn ghost" data-a="newMed">Добавить лекарство</button>
     <div class="card" style="padding-block:4px">${sw('trackTime', 'Записывать время приёма', !S.meta.noTime)}</div>`;
   },
   doses(r) {
     const l = onDay(r.day).filter(e => e.type === 'dose');
     return `${bar('История приёмов')}<div class="card bar" style="display:grid;padding:4px"><button class="icon" data-a="shift" data-n="-1" aria-label="Предыдущий день">${I('left')}</button><b>${C.dayName(r.day)}</b><button class="icon" data-a="shift" data-n="1" aria-label="Следующий день">${I('right')}</button></div>
     <h2>Фактические приёмы</h2>${l.map(e => swipe('delEntry', `data-id="${e.id}"`, `<div class="card"><div class="entry" style="grid-template-columns:58px 1fr"><time>${C.timeOf(e) || '—'}</time><div><b>${esc(C.medTitle(e))}</b><p>${C.doseKind(e)}${e.noTime ? '\nБез времени' : ''}${e.text ? '\n' + esc(e.text) : ''}</p></div></div><div class="acts"><button data-a="editEntry" data-id="${e.id}">${I('edit')}Исправить</button><button data-a="delEntry" data-id="${e.id}">${I('undo')}Отменить запись</button></div></div>`)).join('') || '<p class="soft center" style="padding:30px 0">Отмеченных приёмов нет.<br>Это не значит, что они пропущены.</p>'}
-    <button class="btn" data-a="took" data-day="${r.day}" ${r.day > today() ? 'disabled' : ''}>${I('plus')}Принял препарат</button>`;
+    <button class="btn" data-a="took" data-day="${r.day}" ${r.day > today() ? 'disabled' : ''}>${I('plus')}Отметить приём</button>`;
   },
   med() {
     const f = S.form, k = f.freq.kind;
@@ -217,6 +230,7 @@ const V = {
     <h2>Тема</h2><div class="chips">${[['auto', 'Как в телефоне'], ['light', 'Светлая'], ['dark', 'Тёмная']].map(([v, n]) => `<button class="chip" data-a="theme" data-v="${v}" aria-pressed="${th === v}">${n}</button>`).join('')}</div>
     ${S.meds.some(m => m.archived) ? `<h2>Удалённые лекарства</h2><div class="card list">${S.meds.filter(m => m.archived).map(m => `<div class="row"><span class="grow">${esc(m.name)}</span><button class="chip" data-a="unarchive" data-id="${m.id}">Вернуть</button></div>`).join('')}</div>` : ''}
     <h2>О приложении</h2><div class="card list"><div class="row"><span class="grow">Версия</span><b>${C.VERSION}</b></div><div class="row"><span class="grow">Записей</span><b>${S.entries.length}</b></div><div class="row"><span class="grow">Открыто</span><b>${standalone ? 'с экрана «Домой»' : 'в браузере'}</b></div><div class="row"><span class="grow">Защита от автоочистки</span><b>${S.persisted == null ? '—' : S.persisted ? 'есть' : 'нет'}</b></div></div>
+    <button class="btn ghost" data-a="welcome">Как устроен дневник</button>
     <button class="btn ghost" data-a="wipe">Удалить все данные</button>`;
   },
 };
@@ -310,6 +324,7 @@ const applyTheme = () => { const t = S.meta.theme || 'auto', dark = t === 'dark'
 
 // ---- Действия ----
 const A = {
+  async start() { await setMeta('welcomed', true); tab('today'); }, welcome: () => go('welcome'),
   tab: d => tab(d.v), back, close: closeSheet, settings: () => go('settings'), day: d => go('day', { day: d.day }), doses: d => go('doses', { day: d.day }),
   scale: d => go('scale', { id: d.id, val: S.draft[d.id] ?? latest(today())[d.id]?.v }),
   async scaleOk() { const r = route(); S.draft[r.id] = r.val; await saveDraft(); hit = { a: 'scale', id: r.id }; back(); },
@@ -335,7 +350,7 @@ const A = {
   async delForm() { const id = S.form.id; S.stack = S.stack.filter(r => r.v !== 'saved'); await removeEntry(id); back(); if (!S.stack.length) tab('today'); },
   async tick(d) {
     const day = route().day, m = S.meds.find(x => x.id === d.id), ds = S.entries.filter(e => e.type === 'dose' && e.medId === m.id && e.slot === d.slot && e.slotDay === day).sort(C.byTime);
-    if (ds.length) return ds.length > 1 ? go('doses', { day }) : sheet(`<h2>${esc(m.name)}</h2><p>Отмечено${C.timeOf(ds[0]) ? ' в ' + C.timeOf(ds[0]) : ''}, ${C.dayName(ds[0].at.slice(0, 10), false)}</p><button class="btn" data-a="editEntry" data-id="${ds[0].id}">Исправить</button><button class="btn quiet" data-a="delEntry" data-id="${ds[0].id}">Отменить отметку</button>${d.slot === 'prn' ? `<button class="btn quiet" data-a="took" data-day="${day}" data-id="${m.id}">Принял ещё раз</button>` : ''}<button class="btn ghost" data-a="close">Закрыть</button>`);
+    if (ds.length) return ds.length > 1 ? go('doses', { day }) : sheet(`<h2>${esc(m.name)}</h2><p>Отмечено${C.timeOf(ds[0]) ? ' в ' + C.timeOf(ds[0]) : ''}, ${C.dayName(ds[0].at.slice(0, 10), false)}</p><button class="btn" data-a="editEntry" data-id="${ds[0].id}">Исправить</button><button class="btn quiet" data-a="delEntry" data-id="${ds[0].id}">Отменить отметку</button>${d.slot === 'prn' ? `<button class="btn quiet" data-a="took" data-day="${day}" data-id="${m.id}">Отметить ещё раз</button>` : ''}<button class="btn ghost" data-a="close">Закрыть</button>`);
     const mark = (at, noTime) => save('entries', entry('dose', at, { medId: m.id, medName: m.name, slot: d.slot, slotDay: day, ...(C.doseAt(m, day) ? { dose: C.doseAt(m, day) } : {}), ...(noTime ? { noTime: true } : {}) })), free = () => mark(day + 'T12:00', true);
     if (S.meta.noTime) { await free(); return render(); }
     if (day === today()) { const at = now(); await mark(at); render(); return toast(`Отмечено в ${at.slice(11)}`); }
@@ -459,6 +474,9 @@ const SKY = {
   'thoughts-75': { trip: 17, dir: -1, items: Array.from({ length: 5 }, (_, i) => [i % 2 ? 'b' : 'a', [178, 196, 170, 188, 176][i]]) },
   'thoughts-100': { trip: 6.5, dir: 1, items: Array.from({ length: 10 }, (_, i) => [i % 2 ? 'b' : 'a', [150, 118, 168, 104, 140, 176, 112, 156, 126, 146][i]]) },
 };
+// Клубок лежит отдельно от панды и лениво перекатывается.
+const YARN = { 'interest-0': ['yarn-0', 'left:5.98%;top:65.47%;width:28.95%;transform-origin:54.3% 47.8%'], 'interest-25': ['yarn-25', 'left:65.39%;top:75.12%;width:25.04%;transform-origin:54.8% 50%'] };
+const yarn = p => `<img class="yarn" src="img/${YARN[p][0]}.webp" alt="" style="${YARN[p][1]}">`;
 const cloudImgs = p => (SKY[p]?.items || []).map(([k, w]) => `<img class="cl" src="img/cloud-${k}.webp" alt="" style="width:${w / 12.54}%">`).join('');
 function startSky() {
   const box = $('.poses'), all = [...box.querySelectorAll('.pose')].filter(e => SKY[e.dataset.p]).map(e => ({ e, k: SKY[e.dataset.p], c: [...e.querySelectorAll('.cl')], seen: 0 }));
