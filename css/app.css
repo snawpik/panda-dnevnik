@@ -156,8 +156,10 @@ body,.card,.tile,.note,#tabs,.chip,.btn{transition:background-color .25s,border-
 .icon:active,.tick:active i{transform:scale(.88)}
 .panda img{transform-origin:50% 96%;animation:breathe 4.6s ease-in-out infinite}
 .poses{aspect-ratio:1}
-.poses img{position:absolute;inset:0;opacity:0;transform:scale(.94,.9);animation:none;transition:opacity .14s,transform .2s}
-.poses img.on{opacity:1;transform:none;transition:opacity .18s .07s,transform .5s .07s cubic-bezier(.3,1.7,.5,1)}
+.pose{position:absolute;inset:0;opacity:0;transform:scale(.94,.9);transform-origin:50% 96%;transition:opacity .14s,transform .2s}
+.pose.on{opacity:1;transform:none;transition:opacity .18s .07s,transform .5s .07s cubic-bezier(.3,1.7,.5,1)}
+.pose img{position:absolute;inset:0;animation:none}
+.panda .pose .cl{inset:0 auto auto 0;aspect-ratio:auto;transform-origin:50% 50%;will-change:transform,opacity}
 .in-next{animation:next .3s cubic-bezier(.2,.75,.25,1)}
 .in-prev{animation:prev .3s cubic-bezier(.2,.75,.25,1)}
 .in-fade{animation:fade .24s ease-out}

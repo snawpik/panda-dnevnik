@@ -59,6 +59,7 @@ function render(topp, dir = 'fade') {
   $('#tabs').innerHTML = TABS.map(([v, n, i]) => `<button data-a="tab" data-v="${v}" ${S.stack[0].v === v ? 'aria-current="page"' : ''}>${I(i)}${n}</button>`).join('');
   if (r.v === 'history') drawCharts(r);
   if (r.v === 'scale') startRuler(r);
+  if (r.v === 'scale' && r.id === 'thoughts') startSky();
   if (topp) { scrollTo(0, 0); play(app, 'in-' + dir); }
   accent();
 }
@@ -124,7 +125,7 @@ const V = {
   },
   scale(r) {
     const s = C.SCALES.find(x => x.id === r.id), v = r.val;
-    return `${bar(s.name)}<div class="panda big poses">${[...new Set(C.STEPS.map(x => C.pose(s.id, x)))].map(p => `<img src="img/${p}.webp" alt="" width="800" height="800" data-p="${p}" class="${p === C.pose(s.id, v) ? 'on' : ''}">`).join('')}</div>
+    return `${bar(s.name)}<div class="panda big poses">${[...new Set(C.STEPS.map(x => C.pose(s.id, x)))].map(p => `<div class="pose${p === C.pose(s.id, v) ? ' on' : ''}" data-p="${p}">${cloudImgs(p)}<img src="img/${p}.webp" alt="" width="800" height="800"></div>`).join('')}</div>
     <div class="big-word" id="word">${v == null ? '<span class="soft">Проведи по шкале</span>' : C.word(s, v)}</div><div class="big-num" id="num">${v == null ? '—' : v + '%'}</div>
     <div class="ruler" role="slider" tabindex="0" aria-label="${s.name}" aria-valuemin="0" aria-valuemax="100" ${v == null ? 'aria-valuetext="Не отмечено"' : `aria-valuenow="${v}" aria-valuetext="${C.word(s, v)}"`}>
     ${Array.from({ length: 41 }, (_, i) => `<i class="${i % 10 ? '' : 'm'}" style="left:${i * 2.5}%"></i>`).join('')}<b class="thumb"></b>${C.STEPS.map(x => `<span class="${x === v ? 'on' : ''}" data-p="${x}" style="left:${x}%">${x}</span>`).join('')}</div>
@@ -450,6 +451,37 @@ document.addEventListener('change', ev => {
   if (ev.target.id === 'file' && ev.target.files[0]) { importFile(ev.target.files[0]).catch(e => sheet(`<h2>Не получилось</h2><p>${esc(e.message)}</p><button class="btn" data-a="close">Понятно</button>`)); ev.target.value = ''; }
   const k = ev.target.dataset.r; if (k && ev.target.value) { const r = route(); r[k] = ev.target.value; if (r.from > r.to) r[k === 'from' ? 'to' : 'from'] = r[k]; if (C.diffDays(r.from, r.to) > 730) { r[k === 'from' ? 'to' : 'from'] = C.addDays(r[k], k === 'from' ? 730 : -730); toast('Период не длиннее двух лет'); } render(); }
 });
+// ---- Облачка-мысли ----
+// Координаты в единицах картинки 1254×1254. float: облачко покачивается на месте; arc: поток идёт по дуге над головой за trip секунд.
+const SKY = {
+  'thoughts-0': { float: [1011, 715, 14, 11, 11], items: [['big', 474]] },
+  'thoughts-25': { float: [777, 92, 26, 12, 6.5], items: [['a', 202]] },
+  'thoughts-75': { trip: 17, dir: -1, items: Array.from({ length: 5 }, (_, i) => [i % 2 ? 'b' : 'a', [178, 196, 170, 188, 176][i]]) },
+  'thoughts-100': { trip: 6.5, dir: 1, items: Array.from({ length: 10 }, (_, i) => [i % 2 ? 'b' : 'a', [150, 118, 168, 104, 140, 176, 112, 156, 126, 146][i]]) },
+};
+const cloudImgs = p => (SKY[p]?.items || []).map(([k, w]) => `<img class="cl" src="img/cloud-${k}.webp" alt="" style="width:${w / 12.54}%">`).join('');
+function startSky() {
+  const box = $('.poses'), all = [...box.querySelectorAll('.pose')].filter(e => SKY[e.dataset.p]).map(e => ({ e, k: SKY[e.dataset.p], c: [...e.querySelectorAll('.cl')], seen: 0 }));
+  let W = box.clientWidth;
+  const put = t => all.forEach(o => {
+    if (o.e.classList.contains('on')) o.seen = t; else if (t && t - o.seen > .4) return; // уходящая поза доигрывает, пока гаснет
+    o.c.forEach((c, i) => {
+      let x, y, f = 1, tilt = 0;
+      if (o.k.float) { const [cx, cy, ax, ay, T] = o.k.float, a = t / T * Math.PI * 2; x = cx + Math.sin(a) * ax; y = cy + Math.sin(a * 2 + 1) * ay; }
+      else {
+        let u = ((i + .5) / o.c.length + t / o.k.trip) % 1; if (o.k.dir < 0) u = 1 - u;
+        const a = (192 - u * 206) * Math.PI / 180, wob = Math.sin(t * 1.7 + i * 2.4) * 9;
+        x = 616 + Math.cos(a) * (478 + wob); y = 474 - Math.sin(a) * (382 + wob); tilt = (u - .5) * 34;
+        const s = Math.min(1, Math.min(u, 1 - u) / .13); f = s * s * (3 - 2 * s); // у концов дуги облачко появляется и тает
+      }
+      c.style.opacity = f; c.style.transform = `translate(${x / 1254 * W}px,${y / 1254 * W}px) translate(-50%,-50%) rotate(${tilt}deg) scale(${.55 + f * .45})`;
+    });
+  });
+  put(0); if (calm.matches) return;
+  let last = 0, t = 0;
+  requestAnimationFrame(function step(now) { if (!box.isConnected) return; if (box.clientWidth) W = box.clientWidth; t += last ? Math.min(.05, (now - last) / 1000) : 0; last = now; put(t); requestAnimationFrame(step); });
+}
+
 // ---- Линейка: ползунок на пружине, деления поднимаются волной вокруг него ----
 let ru = null, drag = false;
 function startRuler(r) {
@@ -479,7 +511,7 @@ function setScale(v) {
   r.val = v; const w = $('#word'); w.textContent = C.word(s, v); play(w, 'in-word');
   el.setAttribute('aria-valuenow', v); el.setAttribute('aria-valuetext', C.word(s, v));
   el.querySelectorAll('span').forEach(x => x.classList.toggle('on', +x.dataset.p === v));
-  document.querySelectorAll('.poses img').forEach(x => x.classList.toggle('on', x.dataset.p === C.pose(s.id, v)));
+  document.querySelectorAll('.pose').forEach(x => x.classList.toggle('on', x.dataset.p === C.pose(s.id, v)));
   $('[data-a=scaleOk]').disabled = false;
 }
 function rulerAt(ev, first) {
