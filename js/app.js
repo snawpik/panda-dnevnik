@@ -21,7 +21,7 @@ const I = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</s
 const framed = window !== top;
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-const S = { entries: [], meds: [], meta: {}, draft: {}, stack: [{ v: 'today' }], form: null, err: '', picked: null };
+const S = { entries: [], meds: [], meta: {}, draft: {}, draftText: '', stack: [{ v: 'today' }], form: null, err: '', picked: null };
 const today = () => C.dayOf(C.stamp());
 const now = () => C.stamp();
 const route = () => S.stack.at(-1);
@@ -32,7 +32,7 @@ const panda = (v, big) => `<div class="panda${big ? ' big' : ''}"><img src="img/
 const bar = (t, right = '') => `<div class="bar"><button class="icon" data-a="back" aria-label="Назад">${I('left')}</button><h1>${t}</h1>${right || '<span></span>'}</div>`;
 
 // ---- Запись данных ----
-async function reload() { const d = await DB.load(); Object.assign(S, d); S.draft = d.meta.draft?.day === today() ? d.meta.draft.values : {}; }
+async function reload() { const d = await DB.load(); Object.assign(S, d); const own = d.meta.draft?.day === today(); S.draft = own ? d.meta.draft.values : {}; S.draftText = (own && d.meta.draft.text) || ''; }
 async function save(store, o, undo) {
   await DB.put(store, o);
   const l = S[store], i = l.findIndex(x => x.id === o.id); i < 0 ? l.push(o) : (l[i] = o);
@@ -44,7 +44,7 @@ async function removeEntry(id) {
   toast('Запись удалена', 'Вернуть', async () => { await save('entries', e, true); render(); }, 3500);
 }
 const setMeta = async (k, v) => { S.meta[k] = v; await DB.put('meta', v, k); };
-const saveDraft = () => setMeta('draft', { day: today(), values: S.draft });
+const saveDraft = () => setMeta('draft', { day: today(), values: S.draft, text: S.draftText });
 const entry = (type, at, rest) => ({ id: uid(), type, at, tz: -new Date().getTimezoneOffset(), created: Date.now(), updated: Date.now(), ...rest });
 
 // ---- Навигация ----
@@ -99,6 +99,11 @@ const calGrid = (ym, sel, has) => {
   const first = ym + '-01', t = today();
   return `<div class="cal">${C.WDS.map(w => `<span>${w}</span>`).join('')}${'<i></i>'.repeat(C.weekday(first))}${Array.from({ length: C.diffDays(first, C.addMonths(ym, 1) + '-01') }, (_, i) => calDay(C.addDays(first, i), sel, has, t)).join('')}</div>`;
 };
+const effectForm = (f, text) => `<fieldset><legend>Что заметно</legend><div class="chips">${[...new Set([...C.EFFECTS, ...f.effects])].map(x => `<button class="chip" data-a="eff" data-v="${esc(x)}" aria-pressed="${f.effects.includes(x)}">${esc(x)}</button>`).join('')}</div></fieldset>
+  ${text('Своими словами <small>(необязательно)</small>')}
+  <fieldset><legend>Насколько сильно <small>(необязательно)</small></legend><div class="chips three">${[1, 2, 3].map(n => `<button class="chip" data-a="strength" data-v="${n}" aria-pressed="${f.strength === n}">${C.STRENGTH[n]}</button>`).join('')}</div></fieldset>
+  <label class="f"><span>После какого препарата <small>(если есть догадка)</small></span><select data-f="medId"><option value="">Не знаю</option>${S.meds.filter(m => !m.archived || m.id === f.medId).map(m => `<option value="${m.id}" ${m.id === f.medId ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+  <p class="soft">Если реакция сильная или внезапная, не откладывай: позвони врачу или в 112.</p>`;
 const calDay = (d, sel, has, t) => `<button data-a="pick" data-day="${d}" class="${d === sel ? 'sel ' : ''}${d === t ? 'today ' : ''}${has.has(d) ? 'dot' : ''}" aria-label="${C.dayName(d)}${has.has(d) ? ', есть отметки' : ''}"><em>${+d.slice(8)}</em></button>`;
 // Карточка, которую можно смахнуть влево: справа за краем кнопка удаления той же высоты.
 const swipe = (act, attrs, card) => `<div class="swipe"><button class="del" data-a="${act}" ${attrs} aria-hidden="true" tabindex="-1">Удалить</button><div class="front">${card}</div></div>`;
@@ -113,6 +118,7 @@ const V = {
     ${n.length ? `<button class="card row" data-a="day" data-day="${d}">${I('check')}<b class="grow">Отметок сегодня: ${n.length}</b><span class="soft">в ${n.at(-1).at.slice(11)}</span>${I('right')}</button>` : ''}
     <div class="grid">${C.SCALES.map(s => { const isNew = S.draft[s.id] != null, v = S.draft[s.id] ?? last[s.id]?.v; return `<button class="tile${v == null ? ' empty' : isNew ? ' new' : ''}" data-a="scale" data-id="${s.id}">${I(s.id)}<span class="name">${s.name.replace('Раздражительность', 'Раздражи&shy;тельность').replace('Импульсивность', 'Импульсив&shy;ность').replace('Общительность', 'Общитель&shy;ность')}</span><span class="val">${v == null ? '—' : v + '%'}${v == null || isNew ? '' : `<time>${last[s.id].t}</time>`}</span><small>${v == null ? 'Не отмечено' : C.word(s, v)}</small></button>`; }).join('')}</div>
     <p class="soft center">${has ? 'Сохранится: ' + C.SCALES.filter(s => S.draft[s.id] != null).map(s => s.name.toLowerCase()).join(', ') : n.length ? 'Что-то изменилось? Нажми на показатель' : 'Можно заполнить не всё'}</p>
+    ${has ? `<label class="f"><span>Что происходит <small>(необязательно)</small></span><textarea class="short" id="draftText" rows="2">${esc(S.draftText)}</textarea></label>` : ''}
     <button class="btn" data-a="saveState" ${has ? '' : 'disabled'}>Сохранить отметку</button>
     ${stale ? `<button class="card row" data-a="settings"><span class="grow"><b>Пора сделать копию</b><br><span class="soft">${lb ? 'Последняя: ' + C.dayFull(C.stamp(new Date(lb)).slice(0, 10)) : 'Копии ещё нет, записи только на этом телефоне'}</span></span>${I('right')}</button>` : ''}`;
   },
@@ -127,7 +133,7 @@ const V = {
   saved(r) {
     const e = S.entries.find(x => x.id === r.id); if (!e) return V.today();
     return `<div class="saved">${panda(e.values.mood)}</div><div class="center"><h1 style="font-size:29px">Отметка сохранена</h1><p class="soft">${C.dayName(C.entryDay(e), false)}, ${e.at.slice(11)}</p></div>
-    ${sleepCard(C.entryDay(e))}<div class="card list">${stateList(e.values)}</div><button class="btn" data-a="tab" data-v="today">Готово</button><button class="btn ghost" data-a="editEntry" data-id="${e.id}">Изменить</button>`;
+    ${sleepCard(C.entryDay(e))}<div class="card list">${stateList(e.values)}</div>${e.text ? `<p class="card said">${esc(e.text)}</p>` : ''}<button class="btn" data-a="tab" data-v="today">Готово</button><button class="btn ghost" data-a="editEntry" data-id="${e.id}">Изменить</button>`;
   },
   diary(r) {
     const ym = r.ym || r.day.slice(0, 7);
@@ -140,7 +146,7 @@ const V = {
   },
   day(r) {
     const l = onDay(r.day);
-    return `${bar(C.dayName(r.day))}${l.map(e => swipe('delEntry', `data-id="${e.id}"`, `<button class="card entry" data-a="editEntry" data-id="${e.id}"><time>${C.timeOf(e) || '—'}</time><div><b>${C.TYPES[e.type]}</b>${e.type === 'state' ? `<dl>${C.SCALES.filter(s => e.values[s.id] != null).map(s => `<div><dt>${s.name}</dt><dd class="val">${e.values[s.id]}%</dd></div>`).join('')}</dl>` : `<p>${esc(C.describe(e))}</p>`}</div>${I('right')}</button>`)).join('') || '<p class="soft center" style="padding:40px 0">В этот день записей нет</p>'}
+    return `${bar(C.dayName(r.day))}${l.map(e => swipe('delEntry', `data-id="${e.id}"`, `<button class="card entry" data-a="editEntry" data-id="${e.id}"><time>${C.timeOf(e) || '—'}</time><div><b>${C.TYPES[e.type]}</b>${e.type === 'state' ? `<dl>${C.SCALES.filter(s => e.values[s.id] != null).map(s => `<div><dt>${s.name}</dt><dd class="val">${e.values[s.id]}%</dd></div>`).join('')}</dl>${e.text ? `<p>${esc(e.text)}</p>` : ''}` : `<p>${esc(C.describe(e))}</p>`}</div>${I('right')}</button>`)).join('') || '<p class="soft center" style="padding:40px 0">В этот день записей нет</p>'}
     ${l.length ? swipeHint() : ''}
     <button class="btn" data-a="add" data-day="${r.day}">${I('plus')}Добавить запись</button>`;
   },
@@ -155,8 +161,9 @@ const V = {
       ${C.SLEEP_SCALES.map(s => mini(s, f[s.id], 'sleep')).join('')}${text('Заметка <small>(необязательно)</small>')}`
       : t === 'dose' && f.noTime ? F('date', 'date', 'Дата') : `<div class="two">${F('date', 'date', 'Дата')}${F('time', 'time', 'Время')}</div>`}
     ${t === 'dose' ? sw('noTimeForm', 'Без времени', f.noTime) : ''}
-    ${t === 'state' ? C.SCALES.map(s => mini(s, f.values[s.id], 'state')).join('') : ''}
-    ${t === 'dose' ? `<label class="f"><span>Препарат</span><select data-f="medId">${S.meds.filter(m => !m.archived || m.id === f.medId).map(m => `<option value="${m.id}" ${m.id === f.medId ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}<option value="" ${f.medId ? '' : 'selected'}>Другой препарат</option></select></label>${f.medId ? '' : F('medName', 'text', 'Название', 'autocomplete="off"')}${text('Заметка <small>(необязательно)</small>')}` : ''}
+    ${t === 'state' ? C.SCALES.map(s => mini(s, f.values[s.id], 'state')).join('') + text('Что происходит <small>(необязательно)</small>') : ''}
+    ${t === 'effect' ? effectForm(f, text) : ''}
+    ${t === 'dose' ? `<label class="f"><span>Препарат</span><select data-f="medId">${S.meds.filter(m => !m.archived || m.id === f.medId).map(m => `<option value="${m.id}" ${m.id === f.medId ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}<option value="" ${f.medId ? '' : 'selected'}>Другой препарат</option></select></label>${f.medId ? '' : F('medName', 'text', 'Название', 'autocomplete="off"')}${F('dose', 'text', 'Доза <small>(необязательно)</small>', 'autocomplete="off"')}${text('Заметка <small>(необязательно)</small>')}` : ''}
     ${t === 'event' ? text('Что произошло') : t === 'note' ? text('Заметка') : t === 'expense' ? text('На что') + F('sum', 'text', 'Сумма, ₽ <small>(необязательно)</small>', 'inputmode="decimal" autocomplete="off"') : ''}
     ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}<button class="btn" data-a="saveForm">Сохранить</button>${f.id ? '<button class="btn ghost" data-a="delForm">Удалить запись</button>' : ''}`;
   },
@@ -168,21 +175,23 @@ const V = {
     <button class="fold" data-a="fold" aria-label="${week ? 'Показать весь месяц' : 'Свернуть до недели'}">${I(week ? 'down' : 'up')}</button></div>
     <div class="row"><h2 class="grow">${r.day === t ? 'Сегодня' : C.dayName(r.day)}</h2><button class="row" style="width:auto;gap:4px;min-height:44px;color:var(--main)" data-a="doses" data-day="${r.day}">История дня${I('right')}</button></div>
     ${list.map(({ med, slot }) => { const ds = doses.filter(e => e.medId === med.id && e.slot === slot).sort(C.byTime), on = ds.length > 0;
-      return swipe('askDelMed', `data-id="${med.id}" data-slot="${slot}"`, `<div class="card dose"><button data-a="editMed" data-id="${med.id}" aria-label="Изменить: ${esc(med.name)}"><b>${esc(med.name)}</b><br><span class="soft">${slot === 'day' ? C.MODES.daily : slot === 'prn' ? C.MODES.prn : 'По расписанию · ' + slot}${on ? ` · ${slot === 'prn' && ds.length > 1 ? C.plural(ds.length, 'раз', 'раза', 'раз') + (C.timeOf(ds.at(-1)) ? ', последний' : '') : 'отмечено'}${C.timeOf(ds.at(-1)) ? ' в ' + C.timeOf(ds.at(-1)) : ''}` : ''}</span></button>
+      return swipe('askDelMed', `data-id="${med.id}" data-slot="${slot}"`, `<div class="card dose"><button data-a="editMed" data-id="${med.id}" aria-label="Изменить: ${esc(med.name)}"><b>${esc(C.medTitle({ medName: med.name, dose: C.doseAt(med, r.day) }))}</b><br><span class="soft">${slot === 'day' ? C.MODES.daily : slot === 'prn' ? C.MODES.prn : 'По расписанию · ' + slot}${on ? ` · ${slot === 'prn' && ds.length > 1 ? C.plural(ds.length, 'раз', 'раза', 'раз') + (C.timeOf(ds.at(-1)) ? ', последний' : '') : 'отмечено'}${C.timeOf(ds.at(-1)) ? ' в ' + C.timeOf(ds.at(-1)) : ''}` : ''}</span></button>
       <button class="tick" data-a="tick" data-id="${med.id}" data-slot="${slot}" aria-pressed="${on}" ${r.day > t ? 'disabled' : ''} aria-label="${esc(med.name)}: ${on ? 'принято, исправить' : 'отметить приём'}"><i>${I('check')}</i></button></div>`); }).join('') || `<p class="soft center" style="padding:16px 0">${S.meds.some(m => !m.archived) ? 'На этот день по расписанию ничего нет' : 'Добавь лекарство, и оно появится здесь'}</p>`}
     ${hidden ? `<button class="btn ghost" data-a="unskip">Скрыто на этот день: ${hidden}. Вернуть</button>` : ''}${list.length ? swipeHint() : ''}
-    <button class="btn" data-a="took" data-day="${r.day}" ${r.day > t ? 'disabled' : ''}>${I('plus')}Принял препарат</button><button class="btn ghost" data-a="newMed">Добавить лекарство</button>
+    <button class="btn" data-a="took" data-day="${r.day}" ${r.day > t ? 'disabled' : ''}>${I('plus')}Принял препарат</button><button class="btn quiet" data-a="addEffect" data-day="${r.day}" ${r.day > t ? 'disabled' : ''}>Отметить побочный эффект</button><button class="btn ghost" data-a="newMed">Добавить лекарство</button>
     <div class="card" style="padding-block:4px">${sw('trackTime', 'Записывать время приёма', !S.meta.noTime)}</div>`;
   },
   doses(r) {
     const l = onDay(r.day).filter(e => e.type === 'dose');
     return `${bar('История приёмов')}<div class="card bar" style="display:grid;padding:4px"><button class="icon" data-a="shift" data-n="-1" aria-label="Предыдущий день">${I('left')}</button><b>${C.dayName(r.day)}</b><button class="icon" data-a="shift" data-n="1" aria-label="Следующий день">${I('right')}</button></div>
-    <h2>Фактические приёмы</h2>${l.map(e => swipe('delEntry', `data-id="${e.id}"`, `<div class="card"><div class="entry" style="grid-template-columns:58px 1fr"><time>${C.timeOf(e) || '—'}</time><div><b>${esc(e.medName)}</b><p>${C.doseKind(e)}${e.noTime ? '\nБез времени' : ''}${e.text ? '\n' + esc(e.text) : ''}</p></div></div><div class="acts"><button data-a="editEntry" data-id="${e.id}">${I('edit')}Исправить</button><button data-a="delEntry" data-id="${e.id}">${I('undo')}Отменить запись</button></div></div>`)).join('') || '<p class="soft center" style="padding:30px 0">Отмеченных приёмов нет.<br>Это не значит, что они пропущены.</p>'}
+    <h2>Фактические приёмы</h2>${l.map(e => swipe('delEntry', `data-id="${e.id}"`, `<div class="card"><div class="entry" style="grid-template-columns:58px 1fr"><time>${C.timeOf(e) || '—'}</time><div><b>${esc(C.medTitle(e))}</b><p>${C.doseKind(e)}${e.noTime ? '\nБез времени' : ''}${e.text ? '\n' + esc(e.text) : ''}</p></div></div><div class="acts"><button data-a="editEntry" data-id="${e.id}">${I('edit')}Исправить</button><button data-a="delEntry" data-id="${e.id}">${I('undo')}Отменить запись</button></div></div>`)).join('') || '<p class="soft center" style="padding:30px 0">Отмеченных приёмов нет.<br>Это не значит, что они пропущены.</p>'}
     <button class="btn" data-a="took" data-day="${r.day}" ${r.day > today() ? 'disabled' : ''}>${I('plus')}Принял препарат</button>`;
   },
   med() {
     const f = S.form, k = f.freq.kind;
     return `${bar(f.id ? 'Лекарство' : 'Новое лекарство')}<label class="f"><span>Название</span><input type="text" data-f="name" value="${esc(f.name)}" autocomplete="off"></label>
+    <div class="two"><label class="f"><span>Доза <small>(необязат.)</small></span><input type="text" data-f="dose" value="${esc(f.dose)}" placeholder="например, 25 мг" autocomplete="off"></label><label class="f"><span>С какого числа</span><input type="date" data-f="doseFrom" value="${f.doseFrom}"></label></div>
+    ${f.doses.length > 1 ? `<div class="card list">${[...f.doses].reverse().map(d => `<div class="row" style="padding-block:4px"><span class="grow">${esc(d.text) || 'Не указана'}<br><span class="soft">с ${C.dayFull(d.from)}</span></span><button class="icon" data-a="delDose" data-v="${d.from}" aria-label="Убрать дозу ${esc(d.text)} с ${C.dayFull(d.from)}">${I('x')}</button></div>`).join('')}</div>` : ''}
     <fieldset><legend>Режим</legend><div class="card list" role="radiogroup" style="padding-block:0">${Object.entries(C.MODES).map(([m, n]) => `<button class="radio" style="padding-block:0" role="radio" aria-checked="${f.mode === m}" data-a="mode" data-v="${m}">${n}<i></i></button>`).join('')}</div></fieldset>
     ${f.mode === 'schedule' ? `<label class="f"><span>Периодичность</span><select data-f="kind"><option value="daily" ${k === 'daily' ? 'selected' : ''}>Каждый день</option><option value="weekly" ${k === 'weekly' ? 'selected' : ''}>Каждую неделю</option><option value="interval" ${k === 'interval' ? 'selected' : ''}>Раз в несколько дней</option></select></label>
     ${k === 'weekly' ? `<fieldset><legend>Дни недели</legend><div class="days">${C.WDS.map((w, i) => `<button class="chip" data-a="wd" data-v="${i}" aria-pressed="${f.freq.days.includes(i)}">${w}</button>`).join('')}</div></fieldset>` : ''}
@@ -218,6 +227,7 @@ let marks = {};
 function drawCharts(r) {
   const box = $('#charts'), W = Math.max(260, box.clientWidth - 32), L = 30, PW = W - L - 8, H = 84, T = 8, n = C.diffDays(r.from, r.to) + 1, x = d => L + (d / n) * PW;
   marks = {}; const every = Math.max(1, Math.ceil(n / 6)), axis = Array.from({ length: n }, (_, i) => i).filter(i => i % every === 0).map(i => `<text x="${x(i + .5)}" y="${H + T + 17}" text-anchor="middle">${C.dayShort(C.addDays(r.from, i))}</text>`).join('');
+  const dm = C.doseMarks(S.meds, r.from, r.to), lines = [...new Set(dm.map(m => m.day))].map(d => `<line class="d" x1="${x(C.diffDays(r.from, d))}" x2="${x(C.diffDays(r.from, d))}" y1="${T}" y2="${T + H}"/>`).join('');
   box.innerHTML = [...C.SCALES, { id: 'sleep', name: 'Сон' }].filter(s => metrics().includes(s.id)).map(s => {
     let body, m, hi = 100, unit = '';
     if (s.id === 'sleep') {
@@ -230,8 +240,8 @@ function drawCharts(r) {
       body = segs.map(g => (g.length > 1 ? `<polyline class="l" pathLength="1" points="${g.map(p => `${x(p.x)},${y(p.v)}`).join(' ')}"/>` : '')).join('') + pts.map(p => `<circle class="p" style="animation-delay:${Math.round(p.x / n * 420)}ms" cx="${x(p.x)}" cy="${y(p.v)}" r="${pts.length > 20 ? 3.5 : 5}"/>`).join('');
     }
     marks[s.id] = m;
-    return `<div class="card chart" style="margin-top:10px" data-m="${s.id}"><b>${s.name}</b>${m.length ? `<svg viewBox="0 0 ${W} ${H + T + 22}" role="img" aria-label="${s.name}: ${C.plural(m.length, 'точка', 'точки', 'точек')}">${[0, .5, 1].map(g => `<line class="g" x1="${L}" x2="${W - 8}" y1="${T + H * g}" y2="${T + H * g}"/><text x="${L - 6}" y="${T + H * g + 4}" text-anchor="end">${hi * (1 - g)}</text>`).join('')}${axis}${body}</svg><button class="read" style="width:100%;min-height:44px" disabled>Нажми на точку${unit ? ' или столбик' : ''}</button>` : '<p class="soft">За этот период замеров нет</p>'}</div>`;
-  }).join('') || '<p class="soft center">Выбери хотя бы один показатель</p>';
+    return `<div class="card chart" style="margin-top:10px" data-m="${s.id}"><b>${s.name}</b>${m.length ? `<svg viewBox="0 0 ${W} ${H + T + 22}" role="img" aria-label="${s.name}: ${C.plural(m.length, 'точка', 'точки', 'точек')}">${[0, .5, 1].map(g => `<line class="g" x1="${L}" x2="${W - 8}" y1="${T + H * g}" y2="${T + H * g}"/><text x="${L - 6}" y="${T + H * g + 4}" text-anchor="end">${hi * (1 - g)}</text>`).join('')}${axis}${lines}${body}</svg><button class="read" style="width:100%;min-height:44px" disabled>Нажми на точку${unit ? ' или столбик' : ''}</button>` : '<p class="soft">За этот период замеров нет</p>'}</div>`;
+  }).join('') + (dm.length && metrics().length ? `<p class="note" style="margin-top:10px">Пунктир: с этого дня записана другая доза.<br>${dm.map(m => `${C.dayName(m.day, false)}: ${esc(m.label)}`).join('<br>')}</p>` : '') || '<p class="soft center">Выбери хотя бы один показатель</p>';
 }
 function hover(ev) {
   const svg = ev.target.closest?.('.chart svg'); if (!svg) return;
@@ -247,10 +257,12 @@ function openForm(o) {
   S.form = { type: t, date: o.at?.slice(0, 10) || o.date || today(), time: o.at?.slice(11) ?? (t === 'sleep' ? '' : o.date && o.date !== today() ? '' : now().slice(11)), text: '', values: {}, bed: '', h: '', m: '', medId: S.meds.find(m => !m.archived)?.id || '', medName: '', sum: '', ...o, noTime: o.id ? !!o.noTime : !!S.meta.noTime };
   if (o.noTime) S.form.time = '';
   if (!o.at && o.date === today() && t !== 'sleep' && !(t === 'dose' && S.form.noTime)) S.form.date = now().slice(0, 10); // после полуночи дата уже новая
-  S.form.values = { ...o.values };
+  S.form.values = { ...o.values }; S.form.effects = [...(o.effects || [])]; S.form.dose = o.dose ?? '';
+  if (t === 'effect') S.form.medId = o.medId || '';
+  if (!o.id) S.form.dose = C.doseAt(S.meds.find(m => m.id === S.form.medId), S.form.date);
   if (o.minutes != null) { S.form.h = String(Math.floor(o.minutes / 60)); S.form.m = String(o.minutes % 60); }
   if (o.sum != null) S.form.sum = String(o.sum).replace('.', ',');
-  if (o.id && t === 'dose') { S.form.medId = S.meds.some(m => m.id === o.medId) ? o.medId : ''; }
+  if (o.id && (t === 'dose' || t === 'effect')) { S.form.medId = S.meds.some(m => m.id === o.medId) ? o.medId : ''; }
   go('form');
 }
 function readForm() {
@@ -267,14 +279,19 @@ function readForm() {
   if (f.type === 'dose') {
     const m = S.meds.find(y => y.id === f.medId), name = m ? (old?.medId === m.id ? old.medName : m.name) : f.medName.trim(); if (!name) E('Укажи название препарата');
     const same = old && old.medId === (m?.id || null);
+    if (f.dose.trim()) x.dose = f.dose.trim();
     if (free) x.noTime = true;
     Object.assign(x, { medId: m?.id || null, medName: name, slot: same ? old.slot : m?.mode === 'prn' ? 'prn' : null, slotDay: same && old.slot && old.slot !== 'prn' ? old.slotDay : C.dayOf(at) });
+  }
+  if (f.type === 'effect') {
+    if (!f.effects.length && !text) E('Выбери, что заметно, или опиши своими словами');
+    const m = S.meds.find(y => y.id === f.medId); if (f.effects.length) x.effects = [...f.effects]; if (f.strength) x.strength = f.strength; if (m) { x.medId = m.id; x.medName = m.name; }
   }
   if ((f.type === 'event' || f.type === 'note') && !text) E('Напиши хотя бы пару слов');
   if (f.type === 'expense') { const s = String(f.sum).replace(/\s/g, '').replace(',', '.'); if (s) { if (!/^\d+(\.\d{1,2})?$/.test(s)) E('Сумма должна быть числом, например 650'); x.sum = +s; } if (!text && !s) E('Напиши, на что, или укажи сумму'); }
   return old ? { id: old.id, type: old.type, at, tz: old.tz, created: old.created, updated: Date.now(), ...x } : entry(f.type, at, x);
 }
-const openMed = m => { S.form = m ? { ...m, times: [...(m.times || [])], freq: { kind: 'daily', days: [], every: 2, start: today(), ...m.freq } } : { name: '', mode: 'daily', times: [], freq: { kind: 'daily', days: [], every: 2, start: today() } }; go('med'); };
+const openMed = m => { const cur = m?.doses?.at(-1); S.form = m ? { ...m, times: [...(m.times || [])], freq: { kind: 'daily', days: [], every: 2, start: today(), ...m.freq } } : { name: '', mode: 'daily', times: [], freq: { kind: 'daily', days: [], every: 2, start: today() } }; Object.assign(S.form, { doses: (m?.doses || []).map(d => ({ ...d })), dose: cur?.text || '', doseFrom: cur?.from || today() }); go('med'); };
 
 // Файл сначала готовится, потом отдаётся отдельным нажатием: иначе iOS не откроет окно «Поделиться».
 function giveFile(blob, name, title, after) {
@@ -296,7 +313,7 @@ const A = {
   scale: d => go('scale', { id: d.id, val: S.draft[d.id] ?? latest(today())[d.id]?.v }),
   async scaleOk() { const r = route(); S.draft[r.id] = r.val; await saveDraft(); hit = { a: 'scale', id: r.id }; back(); },
   async scaleSkip() { delete S.draft[route().id]; await saveDraft(); back(); },
-  async saveState() { const e = entry('state', now(), { values: { ...S.draft } }); await save('entries', e); S.draft = {}; await saveDraft(); go('saved', { id: e.id }); },
+  async saveState() { const e = entry('state', now(), { values: { ...S.draft }, ...(S.draftText.trim() ? { text: S.draftText.trim() } : {}) }); await save('entries', e); S.draft = {}; S.draftText = ''; await saveDraft(); go('saved', { id: e.id }); },
   sleep(d) { const l = S.entries.filter(e => e.type === 'sleep' && C.entryDay(e) === d.day); l.length > 1 ? go('day', { day: d.day }) : openForm(l[0] || { type: 'sleep', date: now().slice(0, 10) }); },
   ym(d) { const r = route(); r.ym = C.addMonths(r.ym || r.day.slice(0, 7), +d.n); render(); }, pick(d) { route().day = d.day; render(); },
   week(d) { const r = route(); r.day = C.addDays(r.day, +d.n); render(); }, shift(d) { const r = route(); r.day = C.addDays(r.day, +d.n); render(); },
@@ -318,7 +335,7 @@ const A = {
   async tick(d) {
     const day = route().day, m = S.meds.find(x => x.id === d.id), ds = S.entries.filter(e => e.type === 'dose' && e.medId === m.id && e.slot === d.slot && e.slotDay === day).sort(C.byTime);
     if (ds.length) return ds.length > 1 ? go('doses', { day }) : sheet(`<h2>${esc(m.name)}</h2><p>Отмечено${C.timeOf(ds[0]) ? ' в ' + C.timeOf(ds[0]) : ''}, ${C.dayName(ds[0].at.slice(0, 10), false)}</p><button class="btn" data-a="editEntry" data-id="${ds[0].id}">Исправить</button><button class="btn quiet" data-a="delEntry" data-id="${ds[0].id}">Отменить отметку</button>${d.slot === 'prn' ? `<button class="btn quiet" data-a="took" data-day="${day}" data-id="${m.id}">Принял ещё раз</button>` : ''}<button class="btn ghost" data-a="close">Закрыть</button>`);
-    const mark = (at, noTime) => save('entries', entry('dose', at, { medId: m.id, medName: m.name, slot: d.slot, slotDay: day, ...(noTime ? { noTime: true } : {}) })), free = () => mark(day + 'T12:00', true);
+    const mark = (at, noTime) => save('entries', entry('dose', at, { medId: m.id, medName: m.name, slot: d.slot, slotDay: day, ...(C.doseAt(m, day) ? { dose: C.doseAt(m, day) } : {}), ...(noTime ? { noTime: true } : {}) })), free = () => mark(day + 'T12:00', true);
     if (S.meta.noTime) { await free(); return render(); }
     if (day === today()) { const at = now(); await mark(at); render(); return toast(`Отмечено в ${at.slice(11)}`); }
     sheet(`<h2>${esc(m.name)}</h2><p class="soft">${C.dayName(day)}. Во сколько был приём на самом деле?</p><div class="two"><label class="f"><span>Дата</span><input type="date" id="pd" value="${day}"></label><label class="f"><span>Время</span><input type="time" id="pt" value="${/:/.test(d.slot) ? d.slot : ''}"></label></div><p class="err" id="pe" hidden></p><button class="btn" id="pok">Отметить</button><button class="btn quiet" id="pfree">Отметить без времени</button><button class="btn ghost" data-a="close">Закрыть</button>`);
@@ -326,12 +343,23 @@ const A = {
     $('#pok').onclick = async () => { const at = `${$('#pd').value}T${$('#pt').value}`; if (at.length !== 16 || at > now()) { $('#pe').hidden = false; $('#pe').textContent = at.length !== 16 ? 'Укажи дату и время' : 'Это время ещё не наступило'; return; } try { await mark(at); closeSheet(); render(); } catch (e) { fail(e); } };
   },
   took: d => openForm({ type: 'dose', date: d.day, ...(d.id ? { medId: d.id } : {}) }),
+  addEffect: d => openForm({ type: 'effect', date: d.day }),
+  eff(d) { const f = S.form; f.effects = f.effects.includes(d.v) ? f.effects.filter(x => x !== d.v) : [...f.effects, d.v]; render(); },
+  strength(d) { S.form.strength = S.form.strength === +d.v ? null : +d.v; render(); },
+  delDose(d) { const f = S.form, top = f.doses.at(-1); f.doses = f.doses.filter(x => x.from !== d.v); if (top.from === d.v) { const c = f.doses.at(-1); f.dose = c.text; f.doseFrom = c.from; } render(); },
   newMed: () => openMed(), editMed: d => openMed(S.meds.find(m => m.id === d.id)), mode(d) { S.form.mode = d.v; render(); },
   wd(d) { const q = S.form.freq, v = +d.v; q.days = q.days.includes(v) ? q.days.filter(x => x !== v) : [...q.days, v].sort(); render(); },
   addTime() { const t = $('#newTime').value; if (!t) return toast('Сначала выбери время'); S.form.times = [...new Set([...S.form.times, t])].sort(); render(); }, delTime(d) { S.form.times = S.form.times.filter(t => t !== d.v); render(); },
   async saveMed() {
     const f = S.form, E = m => { throw { user: m }; }, name = f.name.trim(); if (!name) E('Укажи название');
     const m = { id: f.id || uid(), name, mode: f.mode, created: f.created || Date.now(), updated: Date.now(), archived: false, ...(f.skip ? { skip: f.skip } : {}) };
+    const dose = f.dose.trim(), cur = f.doses.at(-1); let ds = f.doses;
+    if (dose || cur) {
+      if (!f.doseFrom) E('Укажи, с какого числа эта доза');
+      if (cur && cur.text === dose) ds = ds.slice(0, -1); // та же доза, поправили только дату
+      ds = [...ds.filter(x => x.from !== f.doseFrom), { from: f.doseFrom, text: dose }].sort((a, b) => (a.from < b.from ? -1 : 1));
+      m.doses = ds;
+    }
     if (f.mode === 'schedule') {
       const p = $('#newTime')?.value; if (p) f.times = [...new Set([...f.times, p])].sort();
       if (!f.times.length) E('Добавь хотя бы одно время'); m.times = f.times; const q = f.freq;
@@ -345,8 +373,8 @@ const A = {
   period(d) { const r = route(); range(r); r.n = +d.v; render(); }, allDays() { route().all = true; render(); },
   async metric(d) { const m = metrics(); await setMeta('metrics', m.includes(d.v) ? m.filter(x => x !== d.v) : [...m, d.v]); render(); },
   pdf() {
-    const r = route(); sheet(`<h2>PDF для врача</h2><p class="soft">${C.dayFull(r.from)} – ${C.dayFull(r.to)}</p><label class="check"><input type="checkbox" id="pn" checked>События и заметки</label><label class="check"><input type="checkbox" id="pm" checked>Внеплановые траты</label><button class="btn" id="mk">Собрать PDF</button><button class="btn ghost" data-a="close">Закрыть</button>`);
-    $('#mk').onclick = async ev => { const o = { notes: $('#pn').checked, money: $('#pm').checked }; ev.target.disabled = true; ev.target.textContent = 'Собираю…'; try { const { makePDF } = await import('./report.js'); giveFile(await makePDF(S.entries, r.from, r.to, o), `Дневник ${r.from} - ${r.to}.pdf`, 'PDF готов'); } catch (e) { closeSheet(); fail(e); } };
+    const r = route(); sheet(`<h2>PDF для врача</h2><p class="soft">${C.dayFull(r.from)} – ${C.dayFull(r.to)}</p><label class="check"><input type="checkbox" id="pn" checked>События, заметки и строчки к отметкам</label><label class="check"><input type="checkbox" id="pm" checked>Внеплановые траты</label><button class="btn" id="mk">Собрать PDF</button><button class="btn ghost" data-a="close">Закрыть</button>`);
+    $('#mk').onclick = async ev => { const o = { notes: $('#pn').checked, money: $('#pm').checked }; ev.target.disabled = true; ev.target.textContent = 'Собираю…'; try { const { makePDF } = await import('./report.js'); giveFile(await makePDF(S.entries, S.meds, r.from, r.to, o), `Дневник ${r.from} - ${r.to}.pdf`, 'PDF готов'); } catch (e) { closeSheet(); fail(e); } };
   },
   json() { giveFile(new Blob([JSON.stringify(C.makeBackup(S.entries, S.meds), null, 1)], { type: 'application/json' }), `Копия дневника ${now().slice(0, 10)}.json`, 'Копия готова', async () => { await setMeta('lastBackup', Date.now()); render(); }); },
   csv() { giveFile(new Blob([C.toCSV(S.entries)], { type: 'text/csv' }), `Дневник ${now().slice(0, 10)}.csv`, 'Таблица готова'); },
@@ -407,12 +435,15 @@ document.addEventListener('click', async ev => {
 });
 const autoSleep = () => { const f = S.form, m = C.sleepMinutes(f.bed, f.time); if (m != null) { f.h = String(Math.floor(m / 60)); f.m = String(m % 60); for (const k of ['h', 'm']) { const el = $(`[data-f=${k}]`); if (el) el.value = f[k]; } } };
 document.addEventListener('input', ev => {
+  if (ev.target.id === 'draftText') { S.draftText = ev.target.value; saveDraft().catch(fail); return; }
   const k = ev.target.dataset.f, v = ev.target.value; if (!k || !S.form) return;
-  if (k === 'type') { S.form.type = v; if (v === 'sleep' && !S.form.touched) S.form.time = ''; return render(); }
+  if (k === 'type') { S.form.type = v; if (v === 'sleep' && !S.form.touched) S.form.time = ''; const m = v === 'dose' && S.meds.find(x => !x.archived); S.form.medId = m ? m.id : ''; S.form.dose = m ? C.doseAt(m, S.form.date) : ''; return render(); }
   if (k === 'kind') { S.form.freq.kind = v; return render(); }
   if (k === 'every' || k === 'start') { S.form.freq[k] = v; return; }
-  S.form[k] = v; if (k === 'time') S.form.touched = true;
-  if (k === 'medId') render();
+  S.form[k] = v; if (k === 'dose' && route().v === 'med') { const c = S.form.doses.at(-1); S.form.doseFrom = c && c.text === v.trim() ? c.from : S.form.doseTouched || today(); $('[data-f=doseFrom]').value = S.form.doseFrom; }
+  if (k === 'doseFrom') S.form.doseTouched = v;
+  if (k === 'time') S.form.touched = true;
+  if (k === 'medId' && S.form.type === 'dose') { if (!S.form.id) S.form.dose = C.doseAt(S.meds.find(m => m.id === v), S.form.date); render(); }
   if (S.form.type === 'sleep' && (k === 'bed' || k === 'time')) autoSleep();
 });
 document.addEventListener('change', ev => {

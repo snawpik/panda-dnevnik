@@ -1,6 +1,6 @@
 // Чистая логика без экрана и базы: шкалы, даты, расписание, копии.
-export const VERSION = '0.3.1';
-export const SCHEMA = 1;
+export const VERSION = '0.4.0';
+export const SCHEMA = 2; // 2: дозы, побочные эффекты
 export const STEPS = [0, 25, 50, 75, 100];
 export const DAY_START_HOUR = 4; // отметка в 02:00 относится к прошедшему дню
 
@@ -18,9 +18,11 @@ export const SLEEP_SCALES = [
   { id: 'rest', name: 'Отдых после сна', words: ['Совсем нет', 'Слабый', 'Средний', 'Хороший', 'Полный'] },
   { id: 'need', name: 'Потребность во сне', words: ['Намного меньше обычной', 'Меньше обычной', 'Как обычно', 'Больше обычной', 'Намного больше обычной'] },
 ];
-export const TYPES = { state: 'Состояние', sleep: 'Сон', dose: 'Приём лекарства', event: 'Событие', expense: 'Внеплановая трата', note: 'Заметка' };
+export const TYPES = { state: 'Состояние', sleep: 'Сон', dose: 'Приём лекарства', effect: 'Побочный эффект', event: 'Событие', expense: 'Внеплановая трата', note: 'Заметка' };
 export const MODES = { daily: 'Ежедневно без времени', schedule: 'По расписанию', prn: 'По необходимости' };
 
+export const EFFECTS = ['Сонливость', 'Тошнота', 'Головная боль', 'Головокружение', 'Тремор', 'Сухость во рту', 'Беспокойство', 'Изменился аппетит'];
+export const STRENGTH = ['', 'Слабо', 'Заметно', 'Сильно'];
 export const word = (scale, v) => scale.words[Math.round(v / 25)] ?? '';
 const p2 = n => String(n).padStart(2, '0');
 
@@ -68,6 +70,11 @@ export function slotsFor(meds, day) {
 }
 export const freqText = m => (m.mode !== 'schedule' ? MODES[m.mode] : (m.freq.kind === 'daily' ? 'Каждый день' : m.freq.kind === 'weekly' ? m.freq.days.map(d => WDS[d]).join(', ') : `Раз в ${plural(m.freq.every, 'день', 'дня', 'дней')}`) + ' · ' + m.times.join(', '));
 
+// Доза хранится историей: с какой даты какая. Приложение её только показывает и ничего не советует.
+export const doseAt = (m, day) => [...(m?.doses || [])].reverse().find(d => d.from <= day)?.text || '';
+export const doseMarks = (meds, from, to) => meds.flatMap(m => (m.doses || []).filter(d => d.text && d.from >= from && d.from <= to).map(d => ({ day: d.from, label: `${m.name}: ${d.text}` }))).sort((a, b) => (a.day < b.day ? -1 : 1));
+export const medTitle = e => e.medName + (e.dose ? `, ${e.dose}` : '');
+
 // Точки графика. Пропуски остаются пропусками: линия рвётся, если между замерами больше полутора суток.
 export function series(entries, metric, from, to) {
   const pts = entries.filter(e => e.type === 'state' && e.values[metric] != null && entryDay(e) >= from && entryDay(e) <= to).sort(byTime)
@@ -83,9 +90,10 @@ export function sleepByDay(entries, from, to) {
 }
 
 export function describe(e) {
-  if (e.type === 'state') return SCALES.filter(s => e.values[s.id] != null).map(s => `${s.name}: ${e.values[s.id]}% (${word(s, e.values[s.id]).toLowerCase()})`).join('; ');
+  if (e.type === 'state') return SCALES.filter(s => e.values[s.id] != null).map(s => `${s.name}: ${e.values[s.id]}% (${word(s, e.values[s.id]).toLowerCase()})`).join('; ') + (e.text ? `. ${e.text}` : '');
+  if (e.type === 'effect') return [e.effects?.join(', '), STRENGTH[e.strength || 0].toLowerCase(), e.medName && `возможно, ${e.medName}`, e.text].filter(Boolean).join(' · ');
   if (e.type === 'sleep') return [e.minutes != null && duration(e.minutes), e.bed && `${e.bed}–${e.at.slice(11)}`, ...SLEEP_SCALES.map(s => e[s.id] != null && `${s.name.toLowerCase()}: ${word(s, e[s.id]).toLowerCase()}`), e.text].filter(Boolean).join('; ');
-  if (e.type === 'dose') return [e.medName, doseKind(e), e.noTime && 'без времени', e.text].filter(Boolean).join(' · ');
+  if (e.type === 'dose') return [medTitle(e), doseKind(e), e.noTime && 'без времени', e.text].filter(Boolean).join(' · ');
   if (e.type === 'expense') return [e.text, e.sum != null && `${money(e.sum)} ₽`].filter(Boolean).join(' · ');
   return e.text;
 }
@@ -117,10 +125,16 @@ function cleanEntry(e) {
     for (const s of SLEEP_SCALES) if (e[s.id] != null) { if (!step(e[s.id])) throw 0; r[s.id] = e[s.id]; }
   } else if (e.type === 'dose') {
     if (!str(e.medName)) throw 0;
+    if (str(e.dose)) r.dose = e.dose;
     r.medName = e.medName; r.medId = isId(e.medId) ? e.medId : null;
     r.slot = e.slot === 'day' || e.slot === 'prn' || isTime(e.slot) ? e.slot : null;
     if (e.noTime === true) r.noTime = true;
     r.slotDay = isDay(str(e.slotDay)) ? e.slotDay : dayOf(e.at);
+  } else if (e.type === 'effect') {
+    if (Array.isArray(e.effects) && e.effects.length) { if (!e.effects.every(str)) throw 0; r.effects = [...e.effects]; }
+    if (e.strength != null) { if (![1, 2, 3].includes(e.strength)) throw 0; r.strength = e.strength; }
+    if (str(e.medName)) { r.medName = e.medName; r.medId = isId(e.medId) ? e.medId : null; }
+    if (!r.effects && !r.text) throw 0;
   } else if (e.type === 'expense') { if (e.sum != null) { if (!Number.isFinite(e.sum) || e.sum < 0) throw 0; r.sum = e.sum; } }
   else if (!r.text) throw 0;
   return r;
@@ -128,6 +142,7 @@ function cleanEntry(e) {
 function cleanMed(m) {
   if (!m || !isId(m.id) || !str(m.name) || !Object.hasOwn(MODES, m.mode)) throw 0;
   const r = { id: m.id, name: m.name, mode: m.mode, created: num(m.created, 0), updated: num(m.updated, 0), archived: !!m.archived };
+  if (Array.isArray(m.doses) && m.doses.length) { if (!m.doses.every(d => d && isDay(str(d.from)) && typeof d.text === 'string')) throw 0; r.doses = m.doses.map(d => ({ from: d.from, text: d.text })).sort((a, b) => (a.from < b.from ? -1 : 1)); }
   if (Array.isArray(m.skip)) r.skip = m.skip.filter(s => typeof s === 'string' && /^\d{4}-\d\d-\d\d\|(day|prn|\d\d:\d\d)$/.test(s)); // скрыто на отдельные дни
   if (m.mode === 'schedule') {
     const f = m.freq || {};
@@ -152,7 +167,7 @@ export function readBackup(text) {
 
 export function toCSV(entries) {
   const cell = v => { v = v == null ? '' : String(v); if (/^[=+\-@\t]/.test(v)) v = "'" + v; return /[";\n\r]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v; };
-  const head = ['Дата', 'Время', 'Тип', ...SCALES.map(s => s.name), 'Сон, минут', 'Заснул(а)', ...SLEEP_SCALES.map(s => s.name), 'Препарат', 'Вид приёма', 'Сумма, ₽', 'Текст'];
-  const rows = [...entries].sort(byTime).map(e => [e.at.slice(0, 10), timeOf(e), TYPES[e.type], ...SCALES.map(s => e.values?.[s.id]), e.minutes, e.bed, ...SLEEP_SCALES.map(s => e[s.id]), e.medName, e.type === 'dose' ? doseKind(e) : '', e.sum, e.text]);
+  const head = ['Дата', 'Время', 'Тип', ...SCALES.map(s => s.name), 'Сон, минут', 'Заснул(а)', ...SLEEP_SCALES.map(s => s.name), 'Препарат', 'Доза', 'Вид приёма', 'Побочные эффекты', 'Сила', 'Сумма, ₽', 'Текст'];
+  const rows = [...entries].sort(byTime).map(e => [e.at.slice(0, 10), timeOf(e), TYPES[e.type], ...SCALES.map(s => e.values?.[s.id]), e.minutes, e.bed, ...SLEEP_SCALES.map(s => e[s.id]), e.medName, e.dose, e.type === 'dose' ? doseKind(e) : '', e.effects?.join(', '), STRENGTH[e.strength || 0], e.sum, e.text]);
   return '\ufeff' + [head, ...rows].map(r => r.map(cell).join(';')).join('\r\n');
 }

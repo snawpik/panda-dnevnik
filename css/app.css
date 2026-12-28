@@ -92,6 +92,10 @@ label.f,fieldset{display:block;border:0;margin:0;padding:0}
 input:not([type=checkbox]):not([type=file]),select,textarea{appearance:none;-webkit-appearance:none;display:block;width:100%;min-height:52px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;margin:0;text-align:left}
 input::-webkit-date-and-time-value{text-align:left}
 textarea{min-height:118px;resize:vertical}
+textarea.short{min-height:76px}
+.said{white-space:pre-line;overflow-wrap:anywhere;color:var(--soft)}
+.three{display:grid;grid-template-columns:repeat(3,1fr)}
+.chart .d{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:3 3;opacity:.7}
 select{background-image:linear-gradient(45deg,transparent 50%,var(--main) 50%),linear-gradient(-45deg,transparent 50%,var(--main) 50%);background-size:7px 7px;background-position:right 23px center,right 17px center;background-repeat:no-repeat;padding-right:42px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
