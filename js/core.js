@@ -1,5 +1,5 @@
 // Чистая логика без экрана и базы: шкалы, даты, расписание, копии.
-export const VERSION = '0.8.0';
+export const VERSION = '0.8.1';
 export const SCHEMA = 2; // 2: дозы, побочные эффекты
 export const STEPS = [0, 25, 50, 75, 100];
 export const DAY_START_HOUR = 4; // отметка в 02:00 относится к прошедшему дню
