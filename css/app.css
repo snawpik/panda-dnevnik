@@ -57,6 +57,9 @@ p{margin:0}
 .list{padding-block:4px}
 .list>*{border-top:1px solid var(--line);padding-block:10px}
 .list>*:first-child{border-top:0}
+.sleep>.row:first-child{padding-block:0}
+.sleep .icon{margin-right:-10px;color:var(--main)}
+.sleep>button{min-height:44px;font-variant-numeric:tabular-nums}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;row-gap:2px}
 .cal span{padding:8px 0;font-size:15px;color:var(--soft)}
 .cal button{position:relative;height:46px;display:grid;place-items:center;text-align:center;font-size:18px;font-weight:650}

@@ -93,9 +93,12 @@ const closeSheet = () => { const el = $('#sheet'); if (el.hidden) return; el.cla
 
 // ---- Экраны ----
 const stateList = v => C.SCALES.filter(s => v[s.id] != null).map(s => `<div class="row"><span class="grow">${s.name}<br><span class="soft">${C.word(s, v[s.id])}</span></span><span class="val">${v[s.id]}%</span></div>`).join('');
+// Спать можно несколько раз за день: каждый сон отдельной записью, вверху карточки сумма.
 const sleepCard = d => {
-  const l = S.entries.filter(e => e.type === 'sleep' && C.entryDay(e) === d), m = l.some(e => e.minutes != null) ? l.reduce((a, e) => a + (e.minutes || 0), 0) : null;
-  return `<button class="card row" data-a="sleep" data-day="${d}">${I('moon')}<b class="grow">Сон</b><b>${l.length ? C.duration(m) : 'Добавить'}</b></button>`;
+  const l = S.entries.filter(e => e.type === 'sleep' && C.entryDay(e) === d).sort(C.byTime), m = l.some(e => e.minutes != null) ? l.reduce((a, e) => a + (e.minutes || 0), 0) : null;
+  if (!l.length) return `<button class="card row" data-a="sleep">${I('moon')}<b class="grow">Сон</b><b>Добавить</b></button>`;
+  return `<div class="card list sleep"><div class="row">${I('moon')}<b class="grow">Сон</b><b>${C.duration(m)}</b><button class="icon" data-a="sleep" aria-label="Добавить ещё один сон">${I('plus')}</button></div>
+    ${l.map(e => `<button class="row" data-a="editEntry" data-id="${e.id}"><span class="grow">${e.bed ? `${e.bed}–` : 'до '}${e.at.slice(11)}</span><span class="soft">${C.duration(e.minutes)}</span>${I('right')}</button>`).join('')}</div>`;
 };
 const calGrid = (ym, sel, has) => {
   const first = ym + '-01', t = today();
@@ -330,7 +333,7 @@ const A = {
   async scaleOk() { const r = route(); S.draft[r.id] = r.val; await saveDraft(); hit = { a: 'scale', id: r.id }; back(); },
   async scaleSkip() { delete S.draft[route().id]; await saveDraft(); back(); },
   async saveState() { const e = entry('state', now(), { values: { ...S.draft }, ...(S.draftText.trim() ? { text: S.draftText.trim() } : {}) }); await save('entries', e); S.draft = {}; S.draftText = ''; await saveDraft(); go('saved', { id: e.id }); },
-  sleep(d) { const l = S.entries.filter(e => e.type === 'sleep' && C.entryDay(e) === d.day); l.length > 1 ? go('day', { day: d.day }) : openForm(l[0] || { type: 'sleep', date: now().slice(0, 10) }); },
+  sleep: () => openForm({ type: 'sleep', date: now().slice(0, 10) }),
   ym(d) { const r = route(); r.ym = C.addMonths(r.ym || r.day.slice(0, 7), +d.n); render(); }, pick(d) { route().day = d.day; render(); },
   week(d) { const r = route(); r.day = C.addDays(r.day, +d.n); render(); }, shift(d) { const r = route(); r.day = C.addDays(r.day, +d.n); render(); },
   add: d => openForm({ type: 'event', date: d.day }), editEntry: d => openForm(S.entries.find(e => e.id === d.id)),
