@@ -180,7 +180,7 @@ const V = {
     ${t === 'dose' ? sw('noTimeForm', 'Без времени', f.noTime) : ''}
     ${t === 'state' ? C.SCALES.map(s => mini(s, f.values[s.id], 'state')).join('') + text('Что происходит <small>(необязательно)</small>') : ''}
     ${t === 'effect' ? effectForm(f, text) : ''}
-    ${t === 'dose' ? `<label class="f"><span>Препарат</span><select data-f="medId">${S.meds.filter(m => !m.archived || m.id === f.medId).map(m => `<option value="${m.id}" ${m.id === f.medId ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}<option value="" ${f.medId ? '' : 'selected'}>Другой препарат</option></select></label>${f.medId ? '' : F('medName', 'text', 'Название', 'autocomplete="off"')}${F('dose', 'text', 'Доза <small>(необязательно)</small>', 'autocomplete="off"')}${text('Заметка <small>(необязательно)</small>')}` : ''}
+    ${t === 'dose' ? `<label class="f"><span>Препарат</span><select data-f="medId">${S.meds.filter(m => !m.archived || m.id === f.medId).map(m => `<option value="${m.id}" ${m.id === f.medId ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}<option value="" ${f.medId ? '' : 'selected'}>Другой препарат</option></select></label>${f.medId ? '' : F('medName', 'text', `Название${f.id ? '' : ' <small>(сохранится в списке)</small>'}`, 'autocomplete="off"')}${F('dose', 'text', 'Доза <small>(необязательно)</small>', 'autocomplete="off"')}${text('Заметка <small>(необязательно)</small>')}` : ''}
     ${t === 'event' ? text('Что произошло') : t === 'note' ? text('Заметка') : t === 'expense' ? text('На что') + F('sum', 'text', 'Сумма, ₽ <small>(необязательно)</small>', 'inputmode="decimal" autocomplete="off"') : ''}
     ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}<button class="btn" data-a="saveForm">Сохранить</button>${f.id ? '<button class="btn ghost" data-a="delForm">Удалить запись</button>' : ''}`;
   },
@@ -325,6 +325,30 @@ function giveFile(blob, name, title, after) {
 }
 const applyTheme = () => { const t = S.meta.theme || 'auto', dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; $('meta[name=theme-color]').content = dark ? '#241d2e' : '#ebe2f6'; };
 
+// ---- Названия лекарств ----
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+// Названия, введённые вручную до того, как дневник начал их запоминать. Удалённые из списка не возвращаются.
+const typedNames = () => S.entries.filter(e => e.type === 'dose' && !e.medId).sort(C.byTime).reverse().filter((e, i, l) => l.findIndex(x => sameName(x.medName, e.medName)) === i && !S.meds.some(m => sameName(m.name, e.medName)));
+// Введённое название остаётся в списке «По необходимости». Если такое уже есть, второе не создаётся.
+async function keepName(name, dose, day) {
+  const old = S.meds.find(m => !m.archived && sameName(m.name, name)) || S.meds.find(m => m.mode === 'prn' && sameName(m.name, name)); if (old && !old.archived) return old;
+  const m = old ? { ...old, archived: false, updated: Date.now() } : { id: uid(), name: name.trim(), mode: 'prn', created: Date.now(), updated: Date.now(), archived: false, ...(dose ? { doses: [{ from: day, text: dose }] } : {}) };
+  await save('meds', m); return m;
+}
+async function markDose(m, slot, day, picked) {
+  const mark = async (at, noTime) => {
+    const e = entry('dose', at, { medId: m.id, medName: m.name, slot, slotDay: day, ...(C.doseAt(m, day) ? { dose: C.doseAt(m, day) } : {}), ...(noTime ? { noTime: true } : {}) });
+    await save('entries', e); render();
+    if (picked) toast(`${m.name}: отмечено${noTime ? '' : ' в ' + at.slice(11)}`, 'Отменить', async () => { await removeEntry(e.id); render(); });
+    else if (!noTime && day === today()) toast(`Отмечено в ${at.slice(11)}`);
+  }, free = () => mark(day + 'T12:00', true);
+  if (S.meta.noTime) return free();
+  if (day === today()) return mark(now());
+  sheet(`<h2>${esc(m.name)}</h2><p class="soft">${C.dayName(day)}. Во сколько был приём на самом деле?</p><div class="two"><label class="f"><span>Дата</span><input type="date" id="pd" value="${day}"></label><label class="f"><span>Время</span><input type="time" id="pt" value="${/:/.test(slot) ? slot : ''}"></label></div><p class="err" id="pe" hidden></p><button class="btn" id="pok">Отметить</button><button class="btn quiet" id="pfree">Отметить без времени</button><button class="btn ghost" data-a="close">Закрыть</button>`);
+  $('#pfree').onclick = async () => { try { await free(); closeSheet(); } catch (e) { fail(e); } };
+  $('#pok').onclick = async () => { const at = `${$('#pd').value}T${$('#pt').value}`; if (at.length !== 16 || at > now()) { $('#pe').hidden = false; $('#pe').textContent = at.length !== 16 ? 'Укажи дату и время' : 'Это время ещё не наступило'; return; } try { await mark(at); closeSheet(); } catch (e) { fail(e); } };
+}
+
 // ---- Действия ----
 const A = {
   async start() { await setMeta('welcomed', true); tab('today'); }, welcome: () => go('welcome'),
@@ -349,19 +373,30 @@ const A = {
   async trackTime() { await setMeta('noTime', !S.meta.noTime); render(); toast(S.meta.noTime ? 'Приёмы отмечаются без времени' : 'Время приёма записывается'); },
   noTimeForm() { S.form.noTime = !S.form.noTime; render(); },
   step(d) { const f = S.form, o = d.k === 'state' ? f.values : f; if (o[d.id] === +d.v) delete o[d.id]; else o[d.id] = +d.v; render(); },
-  async saveForm() { const e = readForm(), isNew = !S.form.id; await save('entries', e); back(); toast(isNew ? `Записано на ${C.dayName(C.entryDay(e), false)}` : 'Изменено'); },
+  async saveForm() {
+    const e = readForm(), isNew = !S.form.id, typed = isNew && e.type === 'dose' && !e.medId;
+    if (typed) { const m = await keepName(e.medName, e.dose, C.dayOf(e.at)); Object.assign(e, { medId: m.id, medName: m.name, slot: m.mode === 'prn' ? 'prn' : null }); }
+    await save('entries', e); back(); toast(typed ? 'Записано, название сохранено' : isNew ? `Записано на ${C.dayName(C.entryDay(e), false)}` : 'Изменено');
+  },
   async delForm() { const id = S.form.id; S.stack = S.stack.filter(r => r.v !== 'saved'); await removeEntry(id); back(); if (!S.stack.length) tab('today'); },
   async tick(d) {
     const day = route().day, m = S.meds.find(x => x.id === d.id), ds = S.entries.filter(e => e.type === 'dose' && e.medId === m.id && e.slot === d.slot && e.slotDay === day).sort(C.byTime);
     if (ds.length) return ds.length > 1 ? go('doses', { day }) : sheet(`<h2>${esc(m.name)}</h2><p>Отмечено${C.timeOf(ds[0]) ? ' в ' + C.timeOf(ds[0]) : ''}, ${C.dayName(ds[0].at.slice(0, 10), false)}</p><button class="btn" data-a="editEntry" data-id="${ds[0].id}">Исправить</button><button class="btn quiet" data-a="delEntry" data-id="${ds[0].id}">Отменить отметку</button>${d.slot === 'prn' ? `<button class="btn quiet" data-a="took" data-day="${day}" data-id="${m.id}">Отметить ещё раз</button>` : ''}<button class="btn ghost" data-a="close">Закрыть</button>`);
-    const mark = (at, noTime) => save('entries', entry('dose', at, { medId: m.id, medName: m.name, slot: d.slot, slotDay: day, ...(C.doseAt(m, day) ? { dose: C.doseAt(m, day) } : {}), ...(noTime ? { noTime: true } : {}) })), free = () => mark(day + 'T12:00', true);
-    if (S.meta.noTime) { await free(); return render(); }
-    if (day === today()) { const at = now(); await mark(at); render(); return toast(`Отмечено в ${at.slice(11)}`); }
-    sheet(`<h2>${esc(m.name)}</h2><p class="soft">${C.dayName(day)}. Во сколько был приём на самом деле?</p><div class="two"><label class="f"><span>Дата</span><input type="date" id="pd" value="${day}"></label><label class="f"><span>Время</span><input type="time" id="pt" value="${/:/.test(d.slot) ? d.slot : ''}"></label></div><p class="err" id="pe" hidden></p><button class="btn" id="pok">Отметить</button><button class="btn quiet" id="pfree">Отметить без времени</button><button class="btn ghost" data-a="close">Закрыть</button>`);
-    $('#pfree').onclick = async () => { try { await free(); closeSheet(); render(); } catch (e) { fail(e); } };
-    $('#pok').onclick = async () => { const at = `${$('#pd').value}T${$('#pt').value}`; if (at.length !== 16 || at > now()) { $('#pe').hidden = false; $('#pe').textContent = at.length !== 16 ? 'Укажи дату и время' : 'Это время ещё не наступило'; return; } try { await mark(at); closeSheet(); render(); } catch (e) { fail(e); } };
+    await markDose(m, d.slot, day);
   },
-  took: d => openForm({ type: 'dose', date: d.day, ...(d.id ? { medId: d.id } : {}) }),
+  took(d) {
+    if (d.id) return openForm({ type: 'dose', date: d.day, medId: d.id });
+    const ms = S.meds.filter(m => !m.archived), old = typedNames(), row = (at, name, sub) => `<button class="row" data-a="pickMed" data-day="${d.day}" ${at}><span class="grow"><b>${esc(name)}</b><br><span class="soft">${sub}</span></span>${I('plus')}</button>`;
+    if (!ms.length && !old.length) return A.newName(d);
+    sheet(`<h2>Что отметить?</h2><p class="soft">${d.day === today() ? 'Сегодня' : C.dayName(d.day)}. Нажми на название, и приём запишется.</p><div class="card list names">${ms.map(m => row(`data-id="${m.id}"`, C.medTitle({ medName: m.name, dose: C.doseAt(m, d.day) }), C.freqText(m))).join('')}${old.map(e => row(`data-v="${esc(e.medName)}"`, C.medTitle(e), 'Из прошлых записей')).join('')}</div><button class="btn quiet" data-a="newName" data-day="${d.day}">Другое название</button><button class="btn ghost" data-a="close">Закрыть</button>`);
+  },
+  newName: d => openForm({ type: 'dose', date: d.day, medId: '' }),
+  async pickMed(d) {
+    const e = d.id ? null : typedNames().find(x => x.medName === d.v), m = d.id ? S.meds.find(x => x.id === d.id) : await keepName(e.medName, e.dose, d.day);
+    const taken = S.entries.some(x => x.type === 'dose' && x.medId === m.id && x.slot === 'day' && x.slotDay === d.day);
+    if (m.mode === 'schedule' || (m.mode === 'daily' && taken)) return A.took({ day: d.day, id: m.id }); // приём сверх плана: время и доза уточняются в форме
+    await markDose(m, m.mode === 'prn' ? 'prn' : 'day', d.day, true);
+  },
   addEffect: d => openForm({ type: 'effect', date: d.day }),
   eff(d) { const f = S.form; f.effects = f.effects.includes(d.v) ? f.effects.filter(x => x !== d.v) : [...f.effects, d.v]; render(); },
   strength(d) { S.form.strength = S.form.strength === +d.v ? null : +d.v; render(); },
