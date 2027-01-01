@@ -54,7 +54,7 @@ textarea{min-height:118px;resize:vertical}
 .radio i{width:26px;height:26px;border-radius:50%;border:2px solid var(--main);display:grid;place-items:center}
 .radio[aria-checked=true] i::after{content:"";width:13px;height:13px;border-radius:50%;background:var(--main)}
 .note{background:var(--card2);border-radius:18px;padding:12px 16px;font-size:15px}
-#tabs{position:fixed;inset:auto 0 0;z-index:5;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,minmax(0,150px));justify-content:center;gap:4px;padding:7px 10px calc(env(safe-area-inset-bottom) + 6px)}
+#tabs{position:fixed;inset:auto 0 0;z-index:5;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,118px));justify-content:center;gap:4px;padding:7px 10px calc(env(safe-area-inset-bottom) + 6px)}
 #tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px;border-radius:16px;font-size:14px;font-weight:650}
 #tabs button[aria-current]{background:var(--fill);color:var(--on);font-weight:800}
 #sheet{position:fixed;inset:0;z-index:10;background:var(--shade);display:flex;align-items:flex-end;justify-content:center}
@@ -158,3 +158,15 @@ section>*+*{margin-top:8px}
 .radio{text-align:left}.radio i{flex:none}
 .chips.three{display:grid}.three .chip{padding:6px}
 .list .row .val{max-width:44%}
+/* Питание */
+.kcal{font-size:34px;line-height:1.1;font-weight:800;color:var(--main);font-variant-numeric:tabular-nums}
+.meter{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:4px}
+.meter i{display:block;height:100%;border-radius:3px;background:var(--check)}
+.meter.big{height:10px;border-radius:5px;margin:8px 0 12px}.meter.big i{border-radius:5px;background:var(--main)}
+.macros,.triple{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.triple{gap:8px}
+.macros b{display:block;white-space:nowrap}.macros small{color:var(--soft);font-weight:600;font-size:13px}
+.meal>.row:first-child{padding-block:0;min-height:48px}
+.meal .icon{margin-right:-10px;color:var(--main)}
+.bar button:disabled{opacity:.25}
+@media(max-width:350px){#tabs{padding-inline:4px;gap:2px}#tabs button{font-size:12.5px}}

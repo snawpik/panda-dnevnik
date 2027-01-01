@@ -1,4 +1,5 @@
 import * as C from './core.js';
+import * as F from './food.js';
 import * as DB from './db.js';
 import { figure } from './figure.js';
 
@@ -11,6 +12,7 @@ const P = {
   list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
   gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/>',
+  food: '<path d="M12 7.500c-2.500-2-8-1.500-8 5C4 17 7 21 9.500 21c1 0 1.500-.5 2.500-.5s1.500.5 2.500.5c2.500 0 5.500-4 5.500-8.500 0-6.500-5.500-7-8-5zM12 7.500c0-2.500 1-4.500 3.500-5"/>',
   walk: '<path d="M2.500 12.500h4l2.500-7 4.500 13 3-9 1.500 3h3.500"/>',
 };
 const I = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
@@ -19,7 +21,7 @@ const standalone = matchMedia('(display-mode: standalone)').matches || navigator
 const ios = /iPhone|iPad/.test(navigator.userAgent);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-const S = { log: [], meta: {}, plan: {}, workouts: [], ses: null, stack: [{ v: 'today' }], mode: 'mid', wid: null, form: null };
+const S = { log: [], food: [], own: [], weight: [], meta: {}, plan: {}, workouts: [], ses: null, stack: [{ v: 'today' }], mode: 'mid', wid: null, form: null };
 const today = () => C.dayOf(C.stamp());
 const route = () => S.stack.at(-1);
 const onDay = d => S.log.filter(e => e.day === d).sort(C.byTime);
@@ -29,8 +31,9 @@ const bar = (t, right = '') => `<div class="bar"><button class="icon" data-a="ba
 
 // ---- Данные ----
 const setMeta = async (k, v) => { S.meta[k] = v; await DB.put('meta', v, k); };
-async function reload() { const d = await DB.load(); S.log = d.log; S.meta = d.meta; S.plan = C.cleanPlan(d.meta.plan); S.workouts = C.cleanWorkouts(d.meta.workouts); S.ses = d.meta.session || null; }
-async function saveLog(r) { await DB.put('log', r); const i = S.log.findIndex(x => x.id === r.id); i < 0 ? S.log.push(r) : (S.log[i] = r); navigator.storage?.persist?.().catch(() => {}); }
+async function reload() { const d = await DB.load(); for (const k of ['log', 'food', 'own', 'weight', 'meta']) S[k] = d[k]; S.plan = C.cleanPlan(d.meta.plan); S.workouts = C.cleanWorkouts(d.meta.workouts); S.ses = d.meta.session || null; }
+async function saveIn(store, r, key = 'id') { await DB.put(store, r); const l = S[store], i = l.findIndex(x => x[key] === r[key]); i < 0 ? l.push(r) : (l[i] = r); navigator.storage?.persist?.().catch(() => {}); }
+const saveLog = r => saveIn('log', r);
 const savePlan = async (id, p) => { S.plan = { ...S.plan, [id]: p }; await DB.put('meta', S.plan, 'plan'); };
 const saveEx = async (wid, ex) => { S.workouts = S.workouts.map(w => (w.id === wid ? { ...w, ex } : w)); await DB.put('meta', S.workouts.map(({ id, ex }) => ({ id, ex })), 'workouts'); };
 const saveSes = () => (S.ses ? DB.put('meta', S.ses, 'session') : DB.del('meta', 'session'));
@@ -38,8 +41,8 @@ const saveSes = () => (S.ses ? DB.put('meta', S.ses, 'session') : DB.del('meta',
 // ---- Навигация ----
 const go = (v, p = {}) => { route().y = scrollY; S.stack.push({ v, ...p }); render('next'); };
 const back = () => { if (S.stack.length > 1) S.stack.pop(); render('prev'); scrollTo(0, route().y || 0); };
-const tab = v => { S.stack = [{ v, ...(v === 'cal' ? { day: today(), ym: today().slice(0, 7) } : {}) }]; render('fade'); };
-const TABS = [['today', 'Сегодня', 'sun'], ['cal', 'Календарь', 'cal'], ['program', 'Программа', 'list']];
+const tab = v => { S.stack = [{ v, ...(v === 'cal' ? { day: today(), ym: today().slice(0, 7) } : v === 'food' ? { day: today() } : {}) }]; render('fade'); };
+const TABS = [['today', 'Сегодня', 'sun'], ['food', 'Питание', 'food'], ['cal', 'Календарь', 'cal'], ['program', 'Программа', 'list']];
 function render(dir) {
   const r = route(), app = $('#app'), full = r.v === 'session' || r.v === 'finish';
   app.innerHTML = V[r.v](r);
@@ -118,16 +121,38 @@ const safety = `<div class="card list"><div><b>Слабость или круж�
   <div><b>Бутыль</b><p class="soft">Литр воды весит килограмм, полная бутыль на 20 литров почти 20 кг. Начни с 5 литров, плотно закрути крышку, поднимай с прямой спиной. Дыши, не задерживай дыхание.</p></div>
   <div><b>Звони 112</b><p class="soft">Если был обморок, болит или давит в груди, трудно дышать или сердце колотится и не успокаивается в покое.</p></div></div>`;
 const logCard = e => `<button class="card row" data-a="open" data-id="${e.id}"><span class="mark">${I(e.kind === 'program' ? 'check' : 'walk')}</span><span class="grow"><b>${esc(e.title)}</b><br><span class="soft">${[e.minutes && `${e.minutes} мин`, e.items?.length && C.plural(e.items.length, 'упражнение', 'упражнения', 'упражнений'), e.feel && C.FEEL[e.feel].toLowerCase()].filter(Boolean).join(' · ') || 'Отмечено'}</span></span>${I('right')}</button>`;
+// ---- Питание: куски экранов, которые обновляются при вводе ----
+const lastKg = () => [...S.weight].sort((a, b) => (a.day < b.day ? -1 : 1)).at(-1)?.kg;
+const mealChips = () => Object.entries(F.MEALS).map(([k, n]) => `<button class="chip" data-a="meal" data-v="${k}" aria-pressed="${S.form.meal === k}">${n}</button>`).join('');
+const foodRow = (x, mine) => `<div class="row"><button class="row grow" data-a="take" data-id="${x.id}"><span class="grow">${esc(x.name)}<br><span class="soft">${F.fmt(x.kcal)} ккал на 100 г, белки ${F.fmt(x.p)}</span></span></button>${mine ? `<button class="link" data-a="editOwn" data-id="${x.id}">Изменить</button>` : ''}</div>`;
+function found(q) {
+  if (q.trim()) { const mine = new Set(S.own.map(x => x.id)), l = F.search([...S.own, ...F.FOODS], q); return l.length ? `<div class="card list">${l.map(x => foodRow(x, mine.has(x.id))).join('')}</div>` : '<p class="soft">Не нашлось. Добавь свой продукт с этикетки или запиши только калории.</p>'; }
+  const l = F.recent(S.food); return l.length ? `<h2>Недавнее</h2><div class="card list">${l.map(e => `<button class="row" data-a="again" data-id="${e.id}"><span class="grow">${esc(e.name)}<br><span class="soft">${F.fmt(e.g)} г</span></span><span class="val">${F.big(e.kcal)}</span></button>`).join('')}</div>` : '<p class="soft">Начни вводить название. Крупы и макароны есть в двух видах: сухие и варёные, выбирай тот, который взвешиваешь.</p>';
+}
+const calc = () => { let g; try { g = F.parse(S.form.g, [1, 5000], 'Вес порции'); } catch { return '<span class="soft">Впиши граммы от 1 до 5000</span>'; } const t = F.portion(S.form.x, g); return `<b class="kcal">${F.big(t.kcal)}</b> ккал<br><span class="soft">Белки ${F.fmt(t.p)}, жиры ${F.fmt(t.f)}, углеводы ${F.fmt(t.c)} г</span>`; };
+function readProfile(f) {
+  if (!f.sex) throw new Error('выбери пол для формулы'); if (f.act == null) throw new Error('выбери, как проходит обычный день');
+  const p = { sex: f.sex, goal: f.goal, act: +f.act, age: Math.round(F.parse(f.age, F.BOUNDS.age, 'Возраст')), cm: F.parse(f.cm, F.BOUNDS.cm, 'Рост') }, kg = F.parse(f.kg, F.BOUNDS.kg, 'Вес');
+  if (String(f.manual ?? '').trim()) p.manual = Math.round(F.parse(f.manual, F.BOUNDS.kcal, 'Своя цель'));
+  return { p, kg };
+}
+function normCard() {
+  let d; try { d = readProfile(S.form); } catch { return '<span class="soft">Заполни всё выше, и здесь появится норма</span>'; }
+  const n = F.norms(d.p, d.kg);
+  return `<b class="kcal">${F.big(n.kcal)}</b> ккал в день<p class="soft">Белки ${n.p} г, жиры ${n.f} г, углеводы ${n.c} г. Чтобы вес стоял на месте, нужно около ${F.big(n.keep)} ккал.</p>${n.why ? `<p class="note">${n.why}</p>` : ''}${n.kcal < n.rest ? `<p class="note">Это меньше, чем тело тратит в полном покое (${F.big(n.rest)} ккал). Так есть стоит только под наблюдением врача.</p>` : ''}`;
+}
+const newFood = rest => { const t = Date.now(); return { id: S.form.id || uid(), day: S.form.day, meal: S.form.meal, created: S.form.created || t, updated: t, ...rest }; };
+const toFood = () => { while (S.stack.length > 1) S.stack.pop(); render('prev'); };
 const V = {
   welcome() {
-    return `<div class="saved">${panda('energy-75')}</div><div class="center"><h1>Тренировки дома</h1><p class="soft">Без расписания и долгов: занимаешься, когда есть силы</p></div>
+    return `<div class="saved">${panda('energy-75')}</div><div class="center"><h1>Тренировки и питание</h1><p class="soft">Без расписания и долгов: занимаешься, когда есть силы</p></div>
     ${!framed && !standalone && ios ? '<p class="note"><b>Сначала поставь на экран «Домой»:</b> «Поделиться» → «На экран „Домой“», и открывай с иконки. Записи из Safari туда не перейдут.</p>' : ''}
     <h2>Прежде чем начать</h2>${safety}<button class="btn" data-a="start">Понятно</button>`;
   },
   today() {
     if (!S.meta.welcomed) return V.welcome();
     const d = today(), s = S.ses, next = C.nextWorkout(S.log, S.workouts), w = S.workouts.find(x => x.id === S.wid) || next, steps = C.build(w, S.plan, S.mode), done = onDay(d), mon = C.addDays(d, -C.weekday(d)), has = new Set(S.log.map(e => e.day));
-    const week = Array.from({ length: 7 }, (_, i) => C.addDays(mon, i)), n = week.filter(x => has.has(x)).length, lb = S.meta.lastBackup, stale = S.log.length >= 8 && (!lb || Date.now() - lb > 14 * 864e5);
+    const week = Array.from({ length: 7 }, (_, i) => C.addDays(mon, i)), n = week.filter(x => has.has(x)).length, lb = S.meta.lastBackup, stale = S.log.length + S.food.length >= 8 && (!lb || Date.now() - lb > 14 * 864e5);
     return `<header class="hero"><div><h1>Сегодня</h1><p>${done.length ? 'Тренировка есть' : 'Как по силам?'}</p></div>${panda(done.length ? 'mood-100' : { low: 'energy-25', mid: 'mood-50', high: 'energy-75' }[S.mode])}</header>
     <div class="card"><div class="week">${week.map((x, i) => `<div class="${has.has(x) ? 'on' : ''}${x === d ? ' now' : ''}"><small>${C.WDS[i]}</small><i>${has.has(x) ? I('check') : +x.slice(8)}</i></div>`).join('')}</div><p class="soft">${n ? `На этой неделе: ${C.plural(n, 'день', 'дня', 'дней')} с тренировкой` : 'На этой неделе ещё не было. Начать можно в любой день'}</p></div>
     ${done.map(logCard).join('')}
@@ -158,7 +183,7 @@ const V = {
       <div class="two">${x.done.length ? prev : `<button class="btn ghost" data-a="easier" ${x.lv ? '' : 'disabled'}>Проще</button>`}${ill}</div>`;
   },
   finish() {
-    const s = S.ses, f = S.form, items = C.itemsOf(s.steps), adj = { easy: 'В следующий раз чуть больше', hard: 'В следующий раз чуть меньше' }[f.feel];
+    const s = S.ses, f = S.form, items = C.itemsOf(s.steps), adj = { easy: 'В следующий раз чуть больше', ok: 'В следующий раз чуть больше', hard: 'В следующий раз чуть меньше' }[f.feel];
     return `<div class="saved">${panda(items.length ? 'mood-100' : 'energy-0')}</div><div class="center"><h1>${items.length ? 'Готово' : 'Сегодня отдых'}</h1><p class="soft">${items.length ? `${esc(s.title)}, ${C.plural(items.length, 'упражнение', 'упражнения', 'упражнений')}` : 'Подходов не было. Можно записать как разминку или не записывать'}</p></div>
     ${items.length ? `<ul class="card plain">${items.map(i => `<li><span class="grow">${i.name}</span><span class="val">${C.itemText(i)}</span></li>`).join('')}</ul>
     <fieldset><legend>Как прошло</legend><div class="chips three">${Object.entries(C.FEEL).map(([k, t]) => `<button class="chip" data-a="feel" data-v="${k}" aria-pressed="${f.feel === k}">${t}</button>`).join('')}</div></fieldset>
@@ -196,7 +221,9 @@ const V = {
   program() {
     const next = C.nextWorkout(S.log, S.workouts).id;
     return `<header class="head"><h1>Программа</h1><button class="icon" data-a="settings" aria-label="Настройки и копия">${I('gear')}</button></header>
-    <p class="soft">Три тренировки идут по очереди. Нажми на упражнение, чтобы посмотреть движение и поменять нагрузку.</p>
+    <div class="card list"><div><b>Как заниматься</b><p class="soft">Три силовые на всё тело идут по очереди. Лучше 2–4 в неделю, с днём отдыха между ними. В остальные дни хорошо идёт ходьба, 20–40 минут.</p></div>
+    <div><b>Как растёт нагрузка</b><p class="soft">Сначала повторы, потом вода в бутыль. Последние повторы трудные, но движение чистое и в запасе ещё 2–3. Первые две недели легко: пусть тело привыкнет.</p></div></div>
+    <p class="soft">Нажми на упражнение, чтобы посмотреть движение и поменять нагрузку.</p>
     ${S.workouts.map(w => `<section><div class="row"><h2 class="grow">${w.name}</h2>${w.id === next ? '<span class="tag">следующая</span>' : ''}</div><div class="card list">${C.ordered(w.ex.map(ex => ({ ex, ...S.plan[ex] }))).map(x => `<button class="row" data-a="ex" data-id="${x.ex}" data-w="${w.id}"><span class="grow"><b>${C.EX[x.ex].name}</b><br><span class="soft">${C.level(x.ex, x.lv).n}</span></span><span class="val">${C.target(x)}</span>${I('right')}</button>`).join('')}<button class="row add" data-a="addEx" data-w="${w.id}">${I('plus')}<b>Добавить упражнение</b></button></div></section>`).join('')}
     <button class="btn ghost" data-a="safety">О безопасности и бутыли</button>`;
   },
@@ -207,6 +234,63 @@ const V = {
     ${C.canLevelUp(r.id, p) ? '<p class="note">Здесь уже хороший объём. Если даётся легко, попробуй следующий вариант.</p>' : ''}
     <div class="card list"><div class="row"><span class="grow">Подходы</span>${stepper('sets', p.sets, 'Подходы')}</div><div class="row"><span class="grow">${e.unit === 'sec' ? 'Секунды' : 'Повторы'}${side ? '<br><span class="soft">на каждую сторону</span>' : ''}</span>${stepper('reps', p.reps, e.unit === 'sec' ? 'Секунды' : 'Повторы')}</div>${p.jug ? `<div class="row"><span class="grow">Вода в бутыли<br><span class="soft">литр весит килограмм</span></span>${stepper('jug', p.jug + ' л', 'Литры')}</div>` : ''}</div>
     <button class="btn ghost" data-a="rmEx" data-id="${r.id}" data-w="${r.w}">Убрать из «${S.workouts.find(w => w.id === r.w).name}»</button>`;
+  },
+  food(r) {
+    const d = r.day, l = S.food.filter(e => e.day === d).sort(C.byTime), t = F.total(l), kg = lastKg(), n = F.norms(S.meta.profile, kg), left = n && n.kcal - t.kcal, a = F.average(S.food, C.addDays(d, -6), d), w = F.trend(S.weight, C.addDays(today(), -13), C.addDays(today(), -6), today());
+    const meter = (name, v, max) => `<div><span class="soft">${name}</span><b>${Math.round(v)}${max ? `<small> / ${max} г</small>` : '<small> г</small>'}</b><div class="meter"><i style="width:${max ? Math.min(100, v / max * 100) : 0}%"></i></div></div>`;
+    return `<header class="head"><h1>Питание</h1><button class="icon" data-a="settings" aria-label="Настройки и копия">${I('gear')}</button></header>
+    <div class="bar"><button class="icon" data-a="fday" data-n="-1" aria-label="Предыдущий день">${I('left')}</button><b>${d === today() ? 'Сегодня' : C.dayName(d)}</b><button class="icon" data-a="fday" data-n="1" aria-label="Следующий день" ${d >= today() ? 'disabled' : ''}>${I('right')}</button></div>
+    <div class="card sum"><div class="row"><span class="grow"><b class="kcal">${F.big(t.kcal)}</b> <span class="soft">${n ? `из ${F.big(n.kcal)} ккал` : 'ккал'}</span></span>${n ? `<span class="soft">${Math.abs(left) <= n.kcal * .05 ? 'в норме' : left > 0 ? `ещё ${F.big(left)}` : `на ${F.big(-left)} больше`}</span>` : ''}</div>
+      ${n ? `<div class="meter big"><i style="width:${Math.min(100, t.kcal / n.kcal * 100)}%"></i></div>` : ''}<div class="macros">${meter('Белки', t.p, n?.p)}${meter('Жиры', t.f, n?.f)}${meter('Углеводы', t.c, n?.c)}</div>
+      <button class="btn ${n ? 'ghost' : ''}" data-a="profile">${n ? 'Моя норма' : 'Рассчитать мою норму'}</button></div>
+    ${Object.entries(F.MEALS).map(([k, name]) => { const m = l.filter(e => e.meal === k); return `<div class="card list meal"><div class="row"><b class="grow">${name}</b>${m.length ? `<span class="soft">${F.big(F.total(m).kcal)} ккал</span>` : ''}<button class="icon" data-a="addFood" data-meal="${k}" aria-label="Добавить: ${name.toLowerCase()}">${I('plus')}</button></div>${m.map(e => `<button class="row" data-a="editFood" data-id="${e.id}"><span class="grow">${esc(e.name)}${e.g ? `<br><span class="soft">${F.fmt(e.g)} г</span>` : ''}</span><span class="val">${F.big(e.kcal)}</span></button>`).join('')}</div>`; }).join('')}
+    ${a ? `<div class="card"><b>В среднем за 7 дней</b><p class="soft">${F.big(a.kcal)} ккал и ${a.p} г белка в день, по ${C.plural(a.days, 'дню', 'дням', 'дням')} с записями</p></div>` : ''}
+    <button class="card row" data-a="weight"><span class="grow"><b>Вес</b><br><span class="soft">${w.now ? `В среднем за неделю ${F.fmt(w.now)} кг${w.d == null ? '' : w.d === 0 ? ', без изменений' : `, ${w.d > 0 ? '+' : '−'}${F.fmt(Math.abs(w.d))} к прошлой`}` : kg ? `Последний: ${F.fmt(kg)} кг` : 'Записать вес'}</span></span>${I('right')}</button>
+    ${w.fast ? '<p class="note">Вес уходит быстрее 1% в неделю. Так теряются мышцы и силы: добавь 200–300 ккал в день. Если ты ешь как обычно, а вес падает, скажи врачу.</p>' : ''}`;
+  },
+  addFood(r) {
+    return `${bar(F.MEALS[r.meal])}<label class="f"><span>Найти продукт</span><input type="search" id="q" data-q value="${esc(r.q || '')}" placeholder="Например, гречка" autocomplete="off" enterkeyhint="search"></label>
+    <div id="found">${found(r.q || '')}</div>
+    <div class="two"><button class="btn quiet" data-a="own">Свой продукт</button><button class="btn quiet" data-a="quick">Только калории</button></div>`;
+  },
+  portion() {
+    const f = S.form, x = f.x;
+    return `${bar(esc(x.name))}<p class="soft center">На 100 г: ${F.fmt(x.kcal)} ккал, белки ${F.fmt(x.p)}, жиры ${F.fmt(x.f)}, углеводы ${F.fmt(x.c)}</p>
+    <label class="f"><span>Сколько граммов</span><input inputmode="decimal" data-f="g" value="${esc(f.g)}"></label>
+    <div class="chips">${[...new Set([...(x.ug ? [1, 2, 3].map(n => n * x.ug) : []), 50, 100, 150, 200])].map(g => `<button class="chip" data-a="grams" data-v="${g}">${x.ug && g % x.ug === 0 && g / x.ug < 4 ? `${g === x.ug ? esc(x.unit[0].toUpperCase() + x.unit.slice(1)) : `× ${g / x.ug}`}, ` : ''}${g} г</button>`).join('')}</div>
+    <div class="card center" id="calc">${calc()}</div><fieldset><legend>Приём пищи</legend><div class="chips">${mealChips()}</div></fieldset>
+    <button class="btn" data-a="savePortion">${f.id ? 'Сохранить' : 'Добавить'}</button>${f.id ? '<button class="btn ghost" data-a="delFood">Удалить</button>' : ''}`;
+  },
+  quick() {
+    const f = S.form;
+    return `${bar('Только калории')}<p class="soft">Когда взвесить или найти не получается. Примерная цифра лучше пустого места.</p>
+    <label class="f"><span>Что это было</span><input data-f="name" maxlength="80" value="${esc(f.name)}" placeholder="Обед в кафе"></label>
+    <div class="two"><label class="f"><span>Калории</span><input inputmode="decimal" data-f="kcal" value="${esc(f.kcal)}"></label><label class="f"><span>Белки, г <small>если есть</small></span><input inputmode="decimal" data-f="p" value="${esc(f.p)}"></label></div>
+    <fieldset><legend>Приём пищи</legend><div class="chips">${mealChips()}</div></fieldset>
+    <button class="btn" data-a="saveQuick">${f.id ? 'Сохранить' : 'Добавить'}</button>${f.id ? '<button class="btn ghost" data-a="delFood">Удалить</button>' : ''}`;
+  },
+  own() {
+    const f = S.form, n = (k, t) => `<label class="f"><span>${t}</span><input inputmode="decimal" data-f="${k}" value="${esc(f[k])}"></label>`;
+    return `${bar(f.id ? 'Изменить продукт' : 'Свой продукт')}<p class="soft">Перепиши с этикетки, на 100 г. Продукт останется в поиске.</p><label class="f"><span>Название</span><input data-f="name" maxlength="80" value="${esc(f.name)}"></label>
+    <div class="two">${n('kcal', 'Калории')}${n('p', 'Белки, г')}</div><div class="two">${n('f', 'Жиры, г')}${n('c', 'Углеводы, г')}</div>
+    <button class="btn" data-a="saveOwn">${f.id ? 'Сохранить' : 'Дальше'}</button>${f.id ? '<button class="btn ghost" data-a="delOwn">Удалить продукт</button>' : ''}`;
+  },
+  profile() {
+    const f = S.form, n = (k, t, u) => `<label class="f"><span>${t}</span><input inputmode="decimal" data-f="${k}" value="${esc(f[k])}" placeholder="${u}"></label>`, pick = (k, v, t) => `<button class="chip" data-a="prof" data-k="${k}" data-v="${v}" aria-pressed="${String(f[k]) === String(v)}">${t}</button>`;
+    return `${bar('Моя норма')}<fieldset><legend>Цель</legend><div class="chips">${Object.entries(F.GOALS).map(([k, g]) => pick('goal', k, g[0])).join('')}</div></fieldset>
+    <fieldset><legend>Пол <small>(нужен формуле)</small></legend><div class="chips">${pick('sex', 'm', 'Мужской')}${pick('sex', 'f', 'Женский')}</div></fieldset>
+    <div class="triple">${n('age', 'Возраст', 'лет')}${n('cm', 'Рост', 'см')}${n('kg', 'Вес', 'кг')}</div>
+    <fieldset><legend>Обычный день, без тренировок</legend><div class="chips">${F.ACTIVITY.map((a, i) => pick('act', i, a[0])).join('')}</div></fieldset>
+    <div class="card" id="norm">${normCard()}</div>
+    <label class="f"><span>Своя цель, ккал <small>(если назначил врач)</small></span><input inputmode="numeric" data-f="manual" value="${esc(f.manual)}"></label>
+    <button class="btn" data-a="saveProfile">Сохранить</button>
+    <p class="note">Это расчёт по формуле, реальный расход может отличаться на 10–15%. Смотри на средний вес за 2–3 недели и поправляй. В дни слабости не урезай еду. Некоторые лекарства меняют аппетит и вес, норму при них лучше обсудить с врачом.</p>`;
+  },
+  weight() {
+    const f = S.form;
+    return `${bar('Вес')}<div class="two"><label class="f"><span>Дата</span><input type="date" data-f="day" max="${today()}" value="${f.day}"></label><label class="f"><span>Вес, кг</span><input inputmode="decimal" data-f="kg" value="${esc(f.kg)}"></label></div><button class="btn" data-a="saveWeight">Записать</button>
+    <p class="soft">Хватит 2–3 раз в неделю, утром до еды. За день вес может прыгать на килограмм из-за воды, поэтому приложение сравнивает недели.</p>
+    ${S.weight.length ? `<div class="card list">${[...S.weight].sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, 60).map(w => `<div class="row"><span class="grow">${C.dayName(w.day)}</span><b>${F.fmt(w.kg)} кг</b><button class="icon" data-a="delWeight" data-day="${w.day}" aria-label="Удалить запись за ${C.dayName(w.day)}">${I('x')}</button></div>`).join('')}</div>` : ''}`;
   },
   safety: () => `${bar('Безопасность')}${safety}`,
   settings() {
@@ -235,9 +319,9 @@ function giveFile(blob, name, after) {
   };
 }
 async function importFile(file) {
-  const b = C.readBackup(await file.text());
-  sheet(`<h2>Копия прочитана</h2><p>${C.plural(b.log.length, 'запись', 'записи', 'записей')}. Сейчас в приложении: ${S.log.length}.</p><button class="btn" id="im">Добавить к текущим</button><button class="btn quiet" id="ir">Заменить всё содержимое</button><p class="soft">Замена сотрёт записи, которых нет в копии, и вернёт программу из неё.</p><button class="btn ghost" data-a="close">Отмена</button>`);
-  const run = rep => async () => { try { await DB.restore(b, rep); closeSheet(); await reload(); render(); toast(`Восстановлено. Записей: ${S.log.length}`); } catch (e) { fail(e); } };
+  const b = C.readBackup(await file.text()), n = S.log.length + S.food.length + S.weight.length, all = b.log.length + b.food.length + b.weight.length;
+  sheet(`<h2>Копия прочитана</h2><p>${C.plural(all, 'запись', 'записи', 'записей')} о тренировках, еде и весе. Сейчас в приложении: ${n}.</p><button class="btn" id="im">Добавить к текущим</button><button class="btn quiet" id="ir">Заменить всё содержимое</button><p class="soft">Замена сотрёт записи, которых нет в копии, и вернёт программу из неё.</p><button class="btn ghost" data-a="close">Отмена</button>`);
+  const run = rep => async () => { try { await DB.restore(b, rep); closeSheet(); await reload(); render(); toast('Восстановлено'); } catch (e) { fail(e); } };
   $('#im').onclick = run(false); $('#ir').onclick = run(true);
 }
 const minutesOf = v => { const n = Math.round(Number(v)); if (v === '' || v == null) return null; if (!(n >= 1 && n <= 1440)) throw new Error('минуты должны быть от 1 до 1440'); return n; };
@@ -264,12 +348,12 @@ const A = {
     sheet(`<h2>Остановись</h2><p>Сядь или ляг, можно приподнять ноги. Дыши спокойно, выпей воды. Вставай, только когда совсем пройдёт, и не спеша.</p><p class="note">Был обморок, болит в груди, трудно дышать или сердце колотится и не успокаивается: звони 112.</p><button class="btn" data-a="finish">Закончить на сегодня</button><button class="btn ghost" data-a="close">Прошло, продолжу</button>`);
   },
   finish() { closeSheet(); if (route().v !== 'session') S.stack.push({ v: 'session' }); finish(); },
-  feel(d) { S.form.feel = S.form.feel === d.v ? null : d.v; S.form.adj = S.form.feel === 'hard'; render(); },
+  feel(d) { S.form.feel = S.form.feel === d.v ? null : d.v; S.form.adj = S.form.feel === 'hard' || S.form.feel === 'easy'; render(); },
   adj() { S.form.adj = !S.form.adj; render(); },
   async saveW() {
     const s = S.ses, f = S.form, items = C.itemsOf(s.steps), t = Date.now(), min = minutesOf(f.minutes), base = { id: uid(), day: s.day, created: t, updated: t, ...(min ? { minutes: min } : {}), ...(f.text.trim() ? { text: f.text.trim() } : {}) };
     const rec = items.length ? { ...base, kind: 'program', wid: s.wid, mode: s.mode, title: s.title, items, ...(f.feel ? { feel: f.feel } : {}) } : { ...base, kind: 'other', title: 'Разминка' };
-    const plan = items.length && f.adj && s.mode !== 'low' ? C.adjust(S.plan, s.steps, f.feel === 'easy' ? 1 : -1) : S.plan;
+    const plan = items.length && f.adj && s.mode !== 'low' ? C.adjust(S.plan, s.steps, f.feel === 'hard' ? -1 : 1) : S.plan;
     await DB.finish(rec, plan); S.log.push(rec); S.plan = plan; S.ses = null; S.wid = null; navigator.storage?.persist?.().catch(() => {});
     tab('today'); toast('Записано');
   },
@@ -288,6 +372,32 @@ const A = {
     back(); toast('Сохранено');
   },
   async delLog(d) { const e = S.log.find(x => x.id === d.id); await DB.del('log', d.id); S.log = S.log.filter(x => x !== e); back(); toast('Запись удалена', 'Вернуть', async () => { await saveLog(e); render(); }); },
+  fday(d) { const r = route(), n = C.addDays(r.day, +d.n); if (n <= today()) r.day = n; render(); },
+  addFood: d => go('addFood', { meal: d.meal, day: route().day }),
+  take(d) { const r = route(), x = [...S.own, ...F.FOODS].find(y => y.id === d.id), last = [...S.food].sort((a, b) => b.created - a.created).find(e => e.food === d.id); S.form = { x, g: String(last?.g || x.ug || 100).replace('.', ','), day: r.day, meal: r.meal }; go('portion'); },
+  again(d) { const r = route(), e = S.food.find(y => y.id === d.id); S.form = { x: { ...e.per, name: e.name, id: e.food }, g: F.fmt(e.g), day: r.day, meal: r.meal }; go('portion'); },
+  grams(d) { S.form.g = d.v; render(); }, meal(d) { S.form.meal = d.v; render(); },
+  editFood(d) { const e = S.food.find(y => y.id === d.id); S.form = e.g ? { ...e, x: { ...e.per, name: e.name, id: e.food }, g: F.fmt(e.g) } : { ...e, p: e.p == null ? '' : F.fmt(e.p) }; go(e.g ? 'portion' : 'quick'); },
+  async savePortion() { const { x } = S.form, g = F.parse(S.form.g, [1, 5000], 'Вес порции'); await saveIn('food', newFood({ name: x.name, ...(x.id ? { food: x.id } : {}), g, per: { kcal: x.kcal, p: x.p, f: x.f, c: x.c }, ...F.portion(x, g) })); toFood(); },
+  quick() { const r = route(); S.form = { name: '', kcal: '', p: '', day: r.day, meal: r.meal }; go('quick'); },
+  async saveQuick() { const f = S.form, kcal = Math.round(F.parse(f.kcal, [1, 20000], 'Калории')); await saveIn('food', newFood({ name: f.name.trim() || 'Без названия', kcal, ...(String(f.p).trim() ? { p: F.parse(f.p, [0, 5000], 'Белки') } : {}) })); toFood(); },
+  async delFood() { const e = S.food.find(x => x.id === S.form.id); await DB.del('food', e.id); S.food = S.food.filter(x => x !== e); toFood(); toast('Удалено', 'Вернуть', async () => { await saveIn('food', e); render(); }); },
+  own() { const r = route(); S.form = { name: $('#q').value.trim(), kcal: '', p: '', f: '', c: '', day: r.day, meal: r.meal }; go('own'); },
+  editOwn(d) { const x = S.own.find(y => y.id === d.id); S.form = { ...x, kcal: F.fmt(x.kcal), p: F.fmt(x.p), f: F.fmt(x.f), c: F.fmt(x.c) }; go('own'); },
+  async saveOwn() {
+    const f = S.form, name = f.name.trim(); if (!name) throw new Error('напиши название');
+    const x = { id: f.id || uid(), name, kcal: F.parse(f.kcal, [0, 1000], 'Калории'), p: F.parse(f.p || 0, [0, 100], 'Белки'), f: F.parse(f.f || 0, [0, 100], 'Жиры'), c: F.parse(f.c || 0, [0, 100], 'Углеводы'), updated: Date.now() };
+    if (x.p + x.f + x.c > 101) throw new Error('белков, жиров и углеводов вместе больше 100 г');
+    await saveIn('own', x); if (f.id) return back();
+    S.stack.pop(); S.form = { x, g: '100', day: f.day, meal: f.meal }; go('portion');
+  },
+  async delOwn() { const x = S.own.find(y => y.id === S.form.id); await DB.del('own', x.id); S.own = S.own.filter(y => y !== x); back(); toast('Продукт удалён', 'Вернуть', async () => { await saveIn('own', x); render(); }); },
+  profile() { const p = S.meta.profile, kg = lastKg(); S.form = { goal: 'cut', sex: null, act: null, age: '', cm: '', manual: '', ...p, kg: kg ? F.fmt(kg) : '' }; go('profile'); },
+  prof(d) { S.form[d.k] = d.v; render(); },
+  async saveProfile() { const { p, kg } = readProfile(S.form); if (kg !== lastKg()) await saveIn('weight', { day: today(), kg, updated: Date.now() }, 'day'); await setMeta('profile', p); back(); toast('Норма сохранена'); },
+  weight() { S.form = { day: today(), kg: '' }; go('weight'); },
+  async saveWeight() { const f = S.form, kg = F.parse(f.kg, F.BOUNDS.kg, 'Вес'); if (!f.day || f.day > today()) throw new Error('дата должна быть не позже сегодняшней'); await saveIn('weight', { day: f.day, kg, updated: Date.now() }, 'day'); S.form = { day: today(), kg: '' }; render(); toast('Вес записан'); },
+  async delWeight(d) { const w = S.weight.find(x => x.day === d.day); await DB.del('weight', d.day); S.weight = S.weight.filter(x => x !== w); render(); toast('Удалено', 'Вернуть', async () => { await saveIn('weight', w, 'day'); render(); }); },
   ex: d => go('ex', { id: d.id, w: d.w }),
   async level(d) { const id = route().id; await savePlan(id, { ...C.planFor(id, +d.v), sets: S.plan[id].sets }); render(); },
   async num(d) {
@@ -298,12 +408,12 @@ const A = {
   addEx(d) { const w = S.workouts.find(x => x.id === d.w), l = Object.keys(C.EX).filter(x => !w.ex.includes(x)); sheet(`<h2>Добавить в «${w.name}»</h2><div class="card list">${l.map(x => `<button class="row" data-a="putEx" data-id="${x}" data-w="${w.id}"><span class="grow"><b>${C.EX[x].name}</b><br><span class="soft">${C.level(x, S.plan[x].lv).n}</span></span>${I('plus')}</button>`).join('') || '<p>Все упражнения уже здесь</p>'}</div><button class="btn ghost" data-a="close">Закрыть</button>`); },
   async putEx(d) { await saveEx(d.w, [...S.workouts.find(w => w.id === d.w).ex, d.id]); closeSheet(); render(); },
   async rmEx(d) { const old = S.workouts.find(w => w.id === d.w).ex; await saveEx(d.w, old.filter(x => x !== d.id)); back(); toast('Упражнение убрано', 'Вернуть', async () => { await saveEx(d.w, old); render(); }); },
-  json() { giveFile(new Blob([JSON.stringify(C.makeBackup(S.log, S.plan, S.workouts), null, 1)], { type: 'application/json' }), `Копия тренировок ${today()}.json`, async () => { await setMeta('lastBackup', Date.now()); render(); }); },
+  json() { giveFile(new Blob([JSON.stringify(C.makeBackup({ ...S, profile: S.meta.profile }), null, 1)], { type: 'application/json' }), `Копия тренировок ${today()}.json`, async () => { await setMeta('lastBackup', Date.now()); render(); }); },
   import: () => $('#file').click(),
   async theme(d) { await setMeta('theme', d.v); applyTheme(); render(); },
   async sound() { await setMeta('sound', S.meta.sound === false); render(); },
   resetPlan() { sheet('<h2>Вернуть исходную программу?</h2><p>Состав тренировок и нагрузка станут такими, как в начале. Записи о тренировках останутся.</p><button class="btn quiet" id="rs">Вернуть</button><button class="btn" data-a="close">Оставить мою</button>'); $('#rs').onclick = async () => { try { await DB.del('meta', 'plan'); await DB.del('meta', 'workouts'); closeSheet(); await reload(); render(); toast('Программа исходная'); } catch (e) { fail(e); } }; },
-  wipe() { sheet(`<h2>Удалить все данные?</h2><p>Сотрутся ${C.plural(S.log.length, 'запись', 'записи', 'записей')} и твоя программа. Вернуть их можно будет только из копии.</p><button class="btn quiet" id="wp">Удалить навсегда</button><button class="btn" data-a="close">Оставить</button>`); $('#wp').onclick = async () => { try { await DB.wipe(); closeSheet(); await reload(); applyTheme(); tab('today'); } catch (e) { fail(e); } }; },
+  wipe() { sheet(`<h2>Удалить все данные?</h2><p>Сотрутся ${C.plural(S.log.length + S.food.length + S.weight.length, 'запись', 'записи', 'записей')} о тренировках, еде и весе и твоя программа. Вернуть их можно будет только из копии.</p><button class="btn quiet" id="wp">Удалить навсегда</button><button class="btn" data-a="close">Оставить</button>`); $('#wp').onclick = async () => { try { await DB.wipe(); closeSheet(); await reload(); applyTheme(); tab('today'); } catch (e) { fail(e); } }; },
 };
 let busy = false;
 document.addEventListener('click', async ev => {
@@ -313,7 +423,11 @@ document.addEventListener('click', async ev => {
   try { await A[el.dataset.a](el.dataset); } catch (e) { fail(e); } finally { busy = false; }
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
-document.addEventListener('input', ev => { const k = ev.target.dataset.f; if (k) { S.form[k] = ev.target.value; if (k === 'title') document.querySelectorAll('[data-a=kind]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === ev.target.value)); } });
+document.addEventListener('input', ev => {
+  const k = ev.target.dataset.f;
+  if (ev.target.id === 'q') { route().q = ev.target.value; $('#found').innerHTML = found(ev.target.value); }
+  if (k) { S.form[k] = ev.target.value; if (k === 'title') document.querySelectorAll('[data-a=kind]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === ev.target.value)); if ($('#calc')) $('#calc').innerHTML = calc(); if ($('#norm')) $('#norm').innerHTML = normCard(); }
+});
 document.addEventListener('change', async ev => { if (ev.target.id === 'file' && ev.target.files[0]) { try { await importFile(ev.target.files[0]); } catch (e) { fail(e); } ev.target.value = ''; } });
 
 (async () => {

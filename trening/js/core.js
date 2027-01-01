@@ -1,28 +1,37 @@
+import { cleanFood, cleanOwn, cleanWeight, cleanProfile } from './food.js';
 // Чистая логика без экрана и базы: упражнения, программа, даты, копии.
-export const VERSION = '1.0.0';
-export const SCHEMA = 1;
+export const VERSION = '1.1.0';
+export const SCHEMA = 2; // 2: питание и вес
 export const DAY_START_HOUR = 4; // тренировка в 01:00 относится к прошедшему дню
 
 // Уровни идут от простого к сложному. reps: [с чего начать, докуда добавлять]; jug: сколько литров в бутыли для начала.
+// sets: подходы по умолчанию (иначе 2); jstep: по сколько литров добавлять (иначе 2).
 // floor: на полу. Такие упражнения всегда идут в конце, чтобы вставать с пола один раз.
 export const EX = {
-  squat: { name: 'Присед на стул', unit: 'reps', how: 'Стул у стены, стопы на ширине плеч. Отведи таз назад, мягко сядь и встань. Колени смотрят туда же, куда носки.', lv: [
+  squat: { name: 'Присед на стул', unit: 'reps', sets: 3, how: 'Стул у стены, стопы на ширине плеч. Отведи таз назад, мягко сядь и встань. Колени смотрят туда же, куда носки.', lv: [
     { n: 'Опираясь руками о бёдра', reps: [6, 12], pose: 'squat0' },
     { n: 'Без помощи рук', reps: [6, 15], pose: 'squat1' },
     { n: 'С бутылью у груди', reps: [6, 12], jug: 5, pose: 'squat2' }] },
-  push: { name: 'Отжимания', unit: 'reps', how: 'Тело ровное от макушки до пяток, живот подтянут. Опускаясь, выдерживай две секунды, вверх на выдохе.', lv: [
+  push: { name: 'Отжимания', unit: 'reps', sets: 3, how: 'Тело ровное от макушки до пяток, живот подтянут. Опускаясь, выдерживай две секунды, вверх на выдохе.', lv: [
     { n: 'От стены', reps: [8, 15], pose: 'push0' },
     { n: 'От крепкого стола', reps: [6, 12], pose: 'push1' },
     { n: 'От пола с колен', reps: [5, 12], floor: true, pose: 'push2' },
     { n: 'От пола', reps: [4, 12], floor: true, pose: 'push3' }] },
+  narrow: { name: 'Узкие отжимания', unit: 'reps', how: 'Ладони на ширине плеч или чуть уже, локти скользят вдоль тела. Работают трицепс и грудь.', lv: [
+    { n: 'От стены', reps: [8, 15], pose: 'push0' },
+    { n: 'От крепкого стола', reps: [6, 12], pose: 'push1' },
+    { n: 'От пола с колен', reps: [5, 12], floor: true, pose: 'push2' }] },
+  curl: { name: 'Сгибание рук с бутылью', unit: 'reps', jstep: 1, how: 'Держи бутыль двумя руками снизу и за горлышко. Локти прижаты к телу и не двигаются, корпус не раскачивается.', lv: [
+    { n: 'В спокойном темпе', reps: [8, 15], jug: 5, pose: 'curl' },
+    { n: 'Опуская 3 секунды', reps: [8, 15], jug: 5, pose: 'curl' }] },
   calf: { name: 'Подъём на носки', unit: 'reps', how: 'Придерживайся за стену. Поднимись на носки, потом медленно опусти пятки.', lv: [
     { n: 'На двух ногах', reps: [10, 20], pose: 'calf0' },
     { n: 'С паузой 2 секунды наверху', reps: [8, 15], pose: 'calf0' },
     { n: 'На одной ноге', reps: [5, 12], side: true, pose: 'calf1' }] },
-  row: { name: 'Тяга к поясу', unit: 'reps', how: 'Спина прямая. Тяни локоть назад вдоль тела, сведи лопатки, опускай медленно.', lv: [
+  row: { name: 'Тяга к поясу', unit: 'reps', sets: 3, jstep: 1, how: 'Спина прямая. Тяни локоть назад вдоль тела, сведи лопатки, опускай медленно.', lv: [
     { n: 'Стоя, без веса: сводить лопатки', reps: [10, 15], pose: 'row0' },
     { n: 'С бутылью, другая рука на стуле', reps: [6, 12], jug: 5, side: true, pose: 'row1' }] },
-  hinge: { name: 'Наклон с прямой спиной', unit: 'reps', how: 'Колени чуть согнуты. Отведи таз назад, будто закрываешь им дверь, и вернись. Спина не круглится, голова не ниже таза. Поднимайся не спеша.', lv: [
+  hinge: { name: 'Наклон с прямой спиной', unit: 'reps', sets: 3, how: 'Колени чуть согнуты. Отведи таз назад, будто закрываешь им дверь, и вернись. Спина не круглится, голова не ниже таза. Поднимайся не спеша.', lv: [
     { n: 'Без веса, руки на бёдрах', reps: [8, 15], pose: 'hinge0' },
     { n: 'С бутылью в обеих руках', reps: [6, 12], jug: 5, pose: 'hinge1' }] },
   legback: { name: 'Отведение ноги назад', unit: 'reps', side: true, how: 'Держись за стену. Отведи прямую ногу назад за счёт ягодицы, поясницу не прогибай.', lv: [
@@ -31,12 +40,13 @@ export const EX = {
   lunge: { name: 'Выпад назад', unit: 'reps', side: true, how: 'Шагни назад и согни обе ноги, вес на передней. Оттолкнись и вернись.', lv: [
     { n: 'Неглубоко, держась за стул', reps: [5, 10], pose: 'lunge0' },
     { n: 'Глубже, держась за стул', reps: [5, 12], pose: 'lunge1' },
-    { n: 'Без опоры', reps: [5, 12], pose: 'lunge2' }] },
+    { n: 'Без опоры', reps: [5, 12], pose: 'lunge2' },
+    { n: 'С бутылью у груди', reps: [5, 12], jug: 5, pose: 'lunge3' }] },
   march: { name: 'Шаги на месте', unit: 'sec', how: 'Дыши ровно, в темпе, при котором можно разговаривать.', lv: [
     { n: 'Спокойно', reps: [40, 90], pose: 'march0' },
     { n: 'Высоко поднимая колени', reps: [30, 90], pose: 'march1' },
     { n: 'С бутылью в обеих руках', reps: [20, 60], jug: 5, pose: 'march2' }] },
-  bridge: { name: 'Ягодичный мост', unit: 'reps', how: 'Лёжа на спине, стопы у таза. Подними таз до прямой линии от плеч до колен, сожми ягодицы и опустись.', lv: [
+  bridge: { name: 'Ягодичный мост', unit: 'reps', sets: 3, how: 'Лёжа на спине, стопы у таза. Подними таз до прямой линии от плеч до колен, сожми ягодицы и опустись.', lv: [
     { n: 'Спокойно', reps: [8, 15], floor: true, pose: 'bridge0' },
     { n: 'С паузой 3 секунды наверху', reps: [8, 15], floor: true, pose: 'bridge0' },
     { n: 'С бутылью на бёдрах', reps: [8, 15], jug: 5, floor: true, pose: 'bridge1' }] },
@@ -50,16 +60,17 @@ export const EX = {
     { n: 'С колен', reps: [15, 45], floor: true, pose: 'plank0' },
     { n: 'На прямых ногах', reps: [15, 60], floor: true, pose: 'plank1' }] },
 };
+// Силовая программа: каждая тренировка на всё тело, крупные мышцы первыми, пока есть силы.
 export const WORKOUTS = [
-  { id: 'a', name: 'Ноги и грудь', ex: ['squat', 'push', 'calf', 'bridge', 'deadbug'] },
-  { id: 'b', name: 'Спина и баланс', ex: ['row', 'hinge', 'legback', 'birddog', 'plank'] },
-  { id: 'c', name: 'Всё понемногу', ex: ['march', 'push', 'row', 'lunge', 'bridge'] },
+  { id: 'a', name: 'Ноги, грудь, спина', ex: ['squat', 'push', 'row', 'curl', 'plank'] },
+  { id: 'b', name: 'Ягодицы и грудь', ex: ['hinge', 'push', 'lunge', 'bridge', 'deadbug'] },
+  { id: 'c', name: 'Ноги, спина, руки', ex: ['squat', 'row', 'narrow', 'calf', 'bridge'] },
 ];
-const START_LEVEL = { row: 1 }; // остальные начинаются с самого простого
+const START_LEVEL = { squat: 2, push: 1, narrow: 1, row: 1, hinge: 1, bridge: 2 }; // остальные начинаются с самого простого
 export const MODES = {
   low: { name: 'Мало', word: 'Короткая, без бутыли', rest: 90 },
-  mid: { name: 'Обычно', word: 'По программе', rest: 60 },
-  high: { name: 'Много', word: 'На подход больше', rest: 60 },
+  mid: { name: 'Обычно', word: 'По программе', rest: 90 },
+  high: { name: 'Много', word: 'На подход больше', rest: 90 },
 };
 export const FEEL = { easy: 'Легко', ok: 'В самый раз', hard: 'Тяжело' };
 export const OTHER = ['Ходьба', 'Растяжка', 'Йога', 'Велосипед', 'Бег', 'Танцы', 'Плавание'];
@@ -71,7 +82,7 @@ export const level = (id, l) => EX[id].lv[l];
 export const isSide = (id, l) => !!(EX[id].side || EX[id].lv[l].side);
 
 // ---- Программа ----
-export const planFor = (id, l) => { const v = level(id, l); return { lv: l, sets: 2, reps: v.reps[0], ...(v.jug ? { jug: v.jug } : {}) }; };
+export const planFor = (id, l) => { const v = level(id, l); return { lv: l, sets: EX[id].sets || 2, reps: v.reps[0], ...(v.jug ? { jug: v.jug } : {}) }; };
 export const defaultPlan = () => Object.fromEntries(Object.keys(EX).map(id => [id, planFor(id, START_LEVEL[id] || 0)]));
 export const ordered = list => [...list.filter(x => !level(x.ex, x.lv).floor), ...list.filter(x => level(x.ex, x.lv).floor)];
 // Что делать сегодня: план подстраивается под силы, сам план при этом не меняется.
@@ -82,6 +93,7 @@ export function build(workout, plan, mode) {
     if (level(x.ex, x.lv).jug) { let l = x.lv; while (l > 0 && level(x.ex, l).jug) l--; p = { ex: x.ex, ...planFor(x.ex, l), done: [] }; }
     return { ...p, sets: 1, reps: Math.max(LIMIT[EX[x.ex].unit][0], EX[x.ex].unit === 'sec' ? Math.round(p.reps * .7 / 5) * 5 : Math.round(p.reps * .7)) };
   });
+  if (mode === 'low') list = list.filter(x => !level(x.ex, x.lv).jug); // есть упражнения, которых без бутыли не бывает
   if (mode === 'high') list = list.map(x => ({ ...x, sets: clamp(x.sets + 1, LIMIT.sets) }));
   list = ordered(list);
   return mode === 'low' ? list.slice(0, 3) : list;
@@ -93,17 +105,23 @@ export function nextWorkout(log, workouts) {
   for (let n = 1; n <= workouts.length; n++) { const w = workouts[(i + n) % workouts.length]; if (w.ex.length) return w; }
   return workouts[0];
 }
-// Чуть больше или чуть меньше в следующий раз. Трогаются только упражнения, которые были в тренировке на уровне плана.
+// Рост нагрузки: сначала повторы до верхней границы, потом вода в бутыль, и повторы с начала.
+// Больше становится только там, где сделаны все подходы и повторы. Меньше: сначала вода, потом повторы.
 export function adjust(plan, steps, dir) {
   const out = structuredClone(plan);
   for (const x of steps) {
-    const p = out[x.ex], r = level(x.ex, p.lv).reps, u = EX[x.ex].unit;
-    if (!x.done.length || x.lv !== p.lv) continue;
-    p.reps = dir > 0 ? Math.max(p.reps, Math.min(r[1], p.reps + unitStep(u))) : Math.min(p.reps, Math.max(u === 'sec' ? 10 : 3, p.reps - unitStep(u)));
+    const p = out[x.ex], r = level(x.ex, p.lv).reps, u = EX[x.ex].unit, j = EX[x.ex].jstep || 2;
+    if (!x.done.length || x.lv !== p.lv || (p.jug && x.jug !== p.jug)) continue;
+    if (dir > 0) {
+      if (x.done.length < p.sets || !x.done.every(n => n >= p.reps)) continue;
+      if (p.reps < r[1]) p.reps = Math.min(r[1], p.reps + unitStep(u));
+      else if (p.jug && p.jug < LIMIT.jug[1]) { p.jug = Math.min(LIMIT.jug[1], p.jug + j); p.reps = r[0]; }
+    } else if (p.jug > 1 && p.reps <= r[0]) p.jug = Math.max(1, p.jug - j);
+    else p.reps = Math.min(p.reps, Math.max(u === 'sec' ? 10 : 3, p.reps - unitStep(u)));
   }
   return out;
 }
-export const canLevelUp = (id, p) => p.lv < EX[id].lv.length - 1 && p.reps >= level(id, p.lv).reps[1];
+export const canLevelUp = (id, p) => p.lv < EX[id].lv.length - 1 && p.reps >= level(id, p.lv).reps[1] && !(p.jug < LIMIT.jug[1]);
 export const amount = (n, unit) => (unit === 'sec' ? `${n} с` : String(n));
 export const target = x => `${x.sets} × ${amount(x.reps, EX[x.ex].unit)}${isSide(x.ex, x.lv) ? ' на сторону' : ''}${x.jug ? `, ${x.jug} л` : ''}`;
 export const itemsOf = steps => steps.filter(x => x.done.length).map(x => ({ ex: x.ex, name: EX[x.ex].name, level: level(x.ex, x.lv).n, unit: EX[x.ex].unit, side: isSide(x.ex, x.lv), sets: [...x.done], ...(x.jug ? { jug: x.jug } : {}) }));
@@ -130,7 +148,7 @@ export const plural = (n, a, b, c) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? a
 export const clock = s => `${Math.floor(s / 60)}:${p2(s % 60)}`;
 
 // ---- Копия ----
-export const makeBackup = (log, plan, workouts) => ({ app: 'panda-trening', schema: SCHEMA, version: VERSION, exportedAt: new Date().toISOString(), log, plan, workouts });
+export const makeBackup = d => ({ app: 'panda-trening', schema: SCHEMA, version: VERSION, exportedAt: new Date().toISOString(), log: d.log, plan: d.plan, workouts: d.workouts, food: d.food, own: d.own, weight: d.weight, profile: d.profile || null });
 const isDay = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(utc(s)) && addDays(s, 0) === s;
 const isId = s => typeof s === 'string' && /^[\w-]{1,64}$/.test(s);
 const num = (v, d) => (Number.isFinite(v) ? v : d);
@@ -166,6 +184,7 @@ export function readBackup(text) {
   try { o = JSON.parse(text); } catch { throw new Error('Файл не читается. Нужна копия в формате JSON.'); }
   if (o?.app !== 'panda-trening' || !Array.isArray(o.log)) throw new Error('Это не копия этого приложения.');
   if (!(o.schema <= SCHEMA)) throw new Error('Копия сделана более новой версией. Сначала обнови приложение.');
-  const log = o.log.map((x, i) => { try { return cleanLog(x); } catch { throw new Error(`Копия повреждена: запись №${i + 1}. Ничего не изменено.`); } });
-  return { log, plan: cleanPlan(o.plan), workouts: cleanWorkouts(o.workouts), exportedAt: str(o.exportedAt) };
+  const run = (list, f, what) => (list === undefined ? [] : list).map((x, i) => { try { return f(x, isDay); } catch { throw new Error(`Копия повреждена: ${what} №${i + 1}. Ничего не изменено.`); } });
+  for (const k of ['food', 'own', 'weight']) if (o[k] !== undefined && !Array.isArray(o[k])) throw new Error('Копия повреждена. Ничего не изменено.');
+  return { log: run(o.log, cleanLog, 'запись'), plan: cleanPlan(o.plan), workouts: cleanWorkouts(o.workouts), food: run(o.food, cleanFood, 'еда'), own: run(o.own, cleanOwn, 'продукт'), weight: run(o.weight, cleanWeight, 'вес'), profile: cleanProfile(o.profile), exportedAt: str(o.exportedAt) };
 }
